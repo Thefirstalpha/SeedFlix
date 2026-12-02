@@ -36,6 +36,10 @@ export const extractMovieTrailers = extractTrailers;
 export function MovieDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [id]);
   const { t, language } = useI18n();
   const [movie, setMovie] = useState<Movie | null>(null);
   const [isLoading, setIsLoading] = useState(true);

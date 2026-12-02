@@ -42,6 +42,7 @@ interface SearchState {
   isLoadingGenres: boolean;
 
   // Scroll positions
+  homeScrollY: number;
   movieCarouselScrollLeft: number;
   seriesCarouselScrollLeft: number;
 }
@@ -88,6 +89,7 @@ const DEFAULT_SEARCH_STATE: SearchState = {
   isSearching: false,
   isLoadingGenres: true,
 
+  homeScrollY: 0,
   movieCarouselScrollLeft: 0,
   seriesCarouselScrollLeft: 0,
 };

@@ -310,6 +310,10 @@ function SeriesSeasonsAndEpisodes({
 export function SeriesDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [id]);
   const { user } = useAuth();
   const { t, language } = useI18n();
   const [series, setSeries] = useState<SeriesDetailsModel | null>(null);
