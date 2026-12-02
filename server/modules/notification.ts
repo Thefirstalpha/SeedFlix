@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import webPush from 'web-push';
+import * as webPush from 'web-push';
 import { Notification } from '../../common/notification';
 import { User, WebPushSubscription } from '../../common/user';
 import { db } from './db';

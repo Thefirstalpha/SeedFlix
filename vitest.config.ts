@@ -10,7 +10,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       VITEST: 'true',
-      SEEDFLIX_TEST_DATA_DIR: path.resolve(__dirname, 'data/test'),
+      SEEDFLIX_TEST_DATA_DIR: path.resolve(import.meta.dirname, 'data/test'),
     },
     coverage: {
       provider: 'v8',
@@ -28,7 +28,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
 });
