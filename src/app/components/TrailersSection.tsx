@@ -126,14 +126,14 @@ export function TrailersSection({
       </Card>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="w-[calc(100vw-2rem)] sm:w-full max-w-4xl p-0 gap-0 overflow-hidden bg-slate-950 border-white/10 text-white shadow-2xl">
-          <DialogHeader className="p-3.5 sm:p-4 pb-2 border-b border-white/10 pr-12">
+        <DialogContent className="w-[calc(100%-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-[min(56rem,calc(100vw-2rem))] max-h-[90dvh] grid-cols-[minmax(0,1fr)] p-0 gap-0 overflow-hidden bg-slate-950 border-white/10 text-white shadow-2xl">
+          <DialogHeader className="min-w-0 p-3.5 sm:p-4 pb-2 border-b border-white/10 pr-12">
             <DialogTitle className="text-base sm:text-lg font-semibold flex items-center gap-2 text-white min-w-0">
               <Play className={`w-4 h-4 shrink-0 ${colorClasses.dialogIcon}`} />
               <span className="truncate">{selectedTrailer?.name || mediaTitle}</span>
             </DialogTitle>
           </DialogHeader>
-          <div className="relative w-full aspect-video bg-black">
+          <div className="relative w-full aspect-video max-h-[calc(90dvh-3.5rem)] bg-black overflow-hidden">
             {isOpen && selectedTrailer && (
               <iframe
                 src={`https://www.youtube-nocookie.com/embed/${selectedTrailer.key}?autoplay=1`}
