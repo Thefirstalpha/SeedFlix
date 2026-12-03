@@ -3,10 +3,17 @@ import { readStore, runInTransaction } from './db';
 interface GlobalConfig {
   tmdbApiKey: string | null;
   pullAuto: boolean;
+  pullAutoIntervalMinutes: number;
   webPushVapidKeys: {
     publicKey: string;
     privateKey: string;
   } | null;
+}
+
+export function clampPullAutoInterval(minutes: unknown): number {
+  const num = Number(minutes);
+  if (!Number.isFinite(num) || num < 1) return 5;
+  return Math.min(1440, Math.round(num));
 }
 
 export function readGlobalConfig(): GlobalConfig {
@@ -14,6 +21,10 @@ export function readGlobalConfig(): GlobalConfig {
   return {
     tmdbApiKey: config?.tmdbApiKey || null,
     pullAuto: config?.pullAuto ?? true,
+    pullAutoIntervalMinutes:
+      config?.pullAutoIntervalMinutes !== undefined
+        ? clampPullAutoInterval(config.pullAutoIntervalMinutes)
+        : 5,
     webPushVapidKeys:
       config?.webPushVapidKeys?.publicKey && config?.webPushVapidKeys?.privateKey
         ? {

@@ -2,7 +2,11 @@ import { WishListItem, WishListSeasonItem } from '../../common/wishlist';
 import { readStore, runInTransaction } from './db';
 import { buildDetailsRequest, proxyTmdb, TmdbType } from './tmdb';
 import { emitStatusBar } from './events';
-import { purgeIndexerResultsForMedia, resetIndexerStateForMedia } from './indexer';
+import {
+  purgeIndexerResultsForMedia,
+  resetIndexerStateForMedia,
+  triggerAutoGrabForWishlistItem,
+} from './indexer';
 
 const DB_NAMESPACE = 'wishlist';
 
@@ -293,6 +297,9 @@ export async function addToWishlist(
     writeStore(DB_NAMESPACE, userId, wishlist);
   });
   void emitStatusBar(userId);
+  if (autoGrab) {
+    void triggerAutoGrabForWishlistItem(userId, tmdbId, type, seasonNumber, episodeNumber);
+  }
 }
 
 export function updateWishlistAutoGrab(
@@ -385,6 +392,9 @@ export function updateWishlistAutoGrab(
   });
   if (updated) {
     void emitStatusBar(userId);
+    if (autoGrab) {
+      void triggerAutoGrabForWishlistItem(userId, tmdbId, type, seasonNumber, episodeNumber);
+    }
   }
   return updated;
 }

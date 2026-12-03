@@ -10,8 +10,8 @@ import {
   removeWebPushSubscription,
   sendDiscordNotification,
 } from '../modules/notification';
-import { readGlobalConfig, updateGlobalConfig } from '../modules/setting';
-import { updateIndexerProcess } from '../modules/indexer';
+import { clampPullAutoInterval, readGlobalConfig, updateGlobalConfig } from '../modules/setting';
+import { getIndexerProcessStatus, updateIndexerProcess } from '../modules/indexer';
 
 const router = Router();
 router.use(authentication);
@@ -24,14 +24,23 @@ router.post('/settings/reset', withAdmin, async (req, res) => {
 
 router.get('/settings/pull-auto', withAdmin, async (req, res) => {
   const config = readGlobalConfig();
-  res.status(200).json({ pullAuto: config.pullAuto });
+  res.status(200).json({
+    pullAuto: config.pullAuto,
+    ...getIndexerProcessStatus(),
+  });
 });
 
 router.post('/settings/pull-auto', withAdmin, async (req, res) => {
-  const { pullAuto } = req.body;
-  updateGlobalConfig({ pullAuto: Boolean(pullAuto) });
+  const { pullAuto, intervalMinutes } = req.body;
+  const patch: { pullAuto: boolean; pullAutoIntervalMinutes?: number } = {
+    pullAuto: Boolean(pullAuto),
+  };
+  if (intervalMinutes !== undefined) {
+    patch.pullAutoIntervalMinutes = clampPullAutoInterval(intervalMinutes);
+  }
+  updateGlobalConfig(patch);
   updateIndexerProcess(); // Update the indexer process based on the new pullAuto setting
-  res.status(200).json({ ok: true });
+  res.status(200).json({ ok: true, ...getIndexerProcessStatus() });
 });
 
 router.post('/settings/language', async (req, res) => {

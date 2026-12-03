@@ -173,3 +173,36 @@ export async function getWishlistCount(): Promise<number> {
   const wishlist = await getWishlist();
   return wishlist.length;
 }
+
+export async function scanWishlistItem(
+  tmdbId: number,
+  type: 'movie' | 'series',
+  seasonNumber?: number,
+  episodeNumber?: number,
+): Promise<{ foundCount: number; downloadedCount: number }> {
+  const res = await fetch(`${API_BASE_URL}/wishlist/${tmdbId}/scan`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, seasonNumber, episodeNumber }),
+  });
+  if (!res.ok) {
+    throw new Error('Failed to scan wishlist item');
+  }
+  return res.json();
+}
+
+export async function scanAllWishlist(): Promise<{
+  foundCount: number;
+  downloadedCount: number;
+}> {
+  const res = await fetch(`${API_BASE_URL}/wishlist/scan`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error('Failed to scan wishlist');
+  }
+  return res.json();
+}

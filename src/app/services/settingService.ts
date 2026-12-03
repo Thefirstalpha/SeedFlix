@@ -23,14 +23,33 @@ export async function isTmdbConfigure(): Promise<boolean> {
     }
     return false;
 }
-export async function getPullAuto(): Promise<boolean> {
+export interface PullAutoStatus {
+    pullAuto: boolean;
+    active: boolean;
+    intervalMinutes: number;
+    lastRunAt: string | null;
+    nextRunAt: string | null;
+}
+
+export async function getPullAutoStatus(): Promise<PullAutoStatus> {
     const response = await fetch(`/api/settings/pull-auto`, {
         method: 'GET',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
     });
     const data = await response.json();
-    return Boolean(data.pullAuto);
+    return {
+        pullAuto: Boolean(data.pullAuto),
+        active: Boolean(data.active),
+        intervalMinutes: Number(data.intervalMinutes || 5),
+        lastRunAt: data.lastRunAt || null,
+        nextRunAt: data.nextRunAt || null,
+    };
+}
+
+export async function getPullAuto(): Promise<boolean> {
+    const status = await getPullAutoStatus();
+    return status.pullAuto;
 }
 
 export async function configureTmdb(tmdbApiKey: string) {
@@ -46,17 +65,28 @@ export async function configureTmdb(tmdbApiKey: string) {
     }
 }
 
-export async function updatePullAuto(pullAuto: boolean) {
+export async function updatePullAuto(
+    pullAuto: boolean,
+    intervalMinutes?: number,
+): Promise<PullAutoStatus> {
     const response = await fetch(`/api/settings/pull-auto`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pullAuto: pullAuto }),
+        body: JSON.stringify({ pullAuto, intervalMinutes }),
     });
     if (!response.ok) {
         const errorData = await response.json();
         throw new Error(errorData.error || 'Failed to update pull auto setting');
     }
+    const data = await response.json();
+    return {
+        pullAuto,
+        active: Boolean(data.active),
+        intervalMinutes: Number(data.intervalMinutes || intervalMinutes || 5),
+        lastRunAt: data.lastRunAt || null,
+        nextRunAt: data.nextRunAt || null,
+    };
 }
 
 export async function configureTransmission(settings: TransmissionSettings) {

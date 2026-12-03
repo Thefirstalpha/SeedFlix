@@ -36,12 +36,24 @@ router.post('/indexer/configure', async (req, res) => {
   const token =
     incomingToken && !incomingToken.includes('•') ? incomingToken : currentSettings?.token || '';
 
+  const parseOptionalPositiveNumber = (val: unknown): number | null => {
+    if (val === undefined || val === null || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+
   const setting: IndexerSettings = {
     url: String(req.body?.url || '').trim(),
     token,
     qualities: Array.isArray(req.body?.qualities) ? req.body.qualities.map(String) : [],
     languages: Array.isArray(req.body?.languages) ? req.body.languages.map(String) : [],
     autoDownload: Boolean(req.body?.autoDownload),
+    minSeeders: parseOptionalPositiveNumber(req.body?.minSeeders),
+    minSizeMb: parseOptionalPositiveNumber(req.body?.minSizeMb),
+    maxSizeMb: parseOptionalPositiveNumber(req.body?.maxSizeMb),
+    excludedKeywords: Array.isArray(req.body?.excludedKeywords)
+      ? req.body.excludedKeywords.map((k: unknown) => String(k).trim()).filter(Boolean)
+      : [],
   };
   await configureIndexer(req.user.id, setting);
   res.status(200).json({ message: 'Indexer settings configured successfully' });

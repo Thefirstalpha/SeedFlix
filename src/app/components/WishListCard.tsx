@@ -1,4 +1,4 @@
-import { Calendar, Heart, Star, Zap } from 'lucide-react';
+import { Calendar, Heart, RefreshCw, Star, Zap } from 'lucide-react';
 import { ReactNode } from 'react';
 import { IndexerMovieResult, IndexerSeriesResult } from '../../../common/indexer';
 import { useI18n } from '../i18n/LanguageProvider';
@@ -16,6 +16,8 @@ interface WishListCardProps {
   type: 'movie' | 'series';
   autoGrab?: boolean;
   onToggleAutoGrab?: (autoGrab: boolean) => void;
+  onScan?: () => void;
+  isScanning?: boolean;
   targets: (IndexerMovieResult | IndexerSeriesResult)[];
   actionKey: string | null;
   onRejectIndexerResult: (target: IndexerMovieResult | IndexerSeriesResult) => void;
@@ -47,6 +49,8 @@ export function WishListCard({
   type,
   autoGrab,
   onToggleAutoGrab,
+  onScan,
+  isScanning,
   targets,
   actionKey,
   onRejectIndexerResult,
@@ -110,29 +114,43 @@ export function WishListCard({
               </div>
             </div>
           </div>
-          {onToggleAutoGrab && (
+          {(onToggleAutoGrab || onScan) && (
             <div
               className="shrink-0 flex items-center gap-2 pl-2"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => e.stopPropagation()}
             >
-              <label
-                title={
-                  autoGrab
-                    ? t('wishlistPage.actions.autoGrabTooltip')
-                    : t('wishlistPage.actions.classicTooltip')
-                }
-                className="text-xs text-white/60 cursor-pointer flex items-center gap-2 hover:text-white transition-colors bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/10"
-              >
-                <span className="hidden sm:inline font-medium">
-                  {t('wishlistPage.actions.toggleAutoGrab')}
-                </span>
-                <Switch
-                  checked={Boolean(autoGrab)}
-                  onCheckedChange={(checked) => onToggleAutoGrab(checked)}
-                  className="data-[state=checked]:bg-emerald-500"
-                />
-              </label>
+              {onScan && (
+                <button
+                  type="button"
+                  disabled={isScanning}
+                  onClick={onScan}
+                  title={t('wishlistPage.actions.scanItem')}
+                  className="text-xs text-white/70 hover:text-white transition-colors bg-white/5 hover:bg-white/10 px-2.5 py-1.5 rounded-lg border border-white/10 inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
+                  <span className="hidden md:inline">{t('wishlistPage.actions.scanItem')}</span>
+                </button>
+              )}
+              {onToggleAutoGrab && (
+                <label
+                  title={
+                    autoGrab
+                      ? t('wishlistPage.actions.autoGrabTooltip')
+                      : t('wishlistPage.actions.classicTooltip')
+                  }
+                  className="text-xs text-white/60 cursor-pointer flex items-center gap-2 hover:text-white transition-colors bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/10"
+                >
+                  <span className="hidden sm:inline font-medium">
+                    {t('wishlistPage.actions.toggleAutoGrab')}
+                  </span>
+                  <Switch
+                    checked={Boolean(autoGrab)}
+                    onCheckedChange={(checked) => onToggleAutoGrab(checked)}
+                    className="data-[state=checked]:bg-emerald-500"
+                  />
+                </label>
+              )}
             </div>
           )}
         </div>
