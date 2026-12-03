@@ -651,13 +651,17 @@ export function Downloads() {
     void loadDownloads(filter.showAllTorrents);
     void loadStats();
 
+    if (isConnected) {
+      return;
+    }
+
     const interval = setInterval(() => {
       void loadDownloads(filter.showAllTorrents);
       void loadStats();
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [filter.showAllTorrents]);
+  }, [filter.showAllTorrents, isConnected]);
 
   // Silent refresh when source filter changes (no loading state)
   useEffect(() => {

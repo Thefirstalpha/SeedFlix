@@ -733,4 +733,209 @@ describe('indexer module', () => {
       expect(movies).toHaveLength(0);
     });
   });
+
+  describe('Auto-Grab Selection, Retries & Targeted Search', () => {
+    it('should pick only the highest-seeders release per movie in processWishlistIndexer', async () => {
+      const user = createUser('userBestCandidate').user;
+      user.settings.indexer = { ...sampleSettings };
+      updateUser(user);
+
+      writeStore('wishlist', user.id, [
+        { tmdb: 550, type: 'movie', title: 'Fight Club', original_title: 'Fight Club', releaseDate: '1999', addedAt: '2024-01-01', autoGrab: true },
+      ]);
+
+      vi.mocked(torznabModule.rssTorznab).mockImplementation(async (_settings, type) => {
+        if (type === 'movie') {
+          return {
+            rss: {
+              channel: {
+                item: [
+                  { title: 'Fight.Club.1999.1080p.MULTI.LowSeeds', link: 'l1', guid: 'g-low', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '3' }] },
+                  { title: 'Fight.Club.1999.1080p.MULTI.HighSeeds', link: 'l2', guid: 'g-high', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '42' }] },
+                ],
+              },
+            },
+          } as any;
+        }
+        return { rss: { channel: { item: [] } } } as any;
+      });
+
+      const transmissionModule = await import('../../../server/modules/transmission');
+      vi.mocked(transmissionModule.startDownload).mockClear();
+
+      await processWishlistIndexer();
+
+      expect(transmissionModule.startDownload).toHaveBeenCalledTimes(1);
+      expect(transmissionModule.startDownload).toHaveBeenCalledWith(
+        user.id,
+        'g-high',
+        'movie',
+        expect.objectContaining({ tmdbId: 550 }),
+      );
+    });
+
+    it('should not store failed auto-grab releases so they are retried on the next pass', async () => {
+      const user = createUser('userRetryFailed').user;
+      user.settings.indexer = { ...sampleSettings };
+      updateUser(user);
+
+      writeStore('wishlist', user.id, [
+        { tmdb: 550, type: 'movie', title: 'Fight Club', original_title: 'Fight Club', releaseDate: '1999', addedAt: '2024-01-01', autoGrab: true },
+      ]);
+
+      vi.mocked(torznabModule.rssTorznab).mockImplementation(async (_settings, type) => {
+        if (type === 'movie') {
+          return {
+            rss: {
+              channel: {
+                item: [
+                  { title: 'Fight.Club.1999.1080p.MULTI', link: 'l1', guid: 'g-retry', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '10' }] },
+                ],
+              },
+            },
+          } as any;
+        }
+        return { rss: { channel: { item: [] } } } as any;
+      });
+
+      const transmissionModule = await import('../../../server/modules/transmission');
+      vi.mocked(transmissionModule.startDownload).mockClear();
+      vi.mocked(transmissionModule.startDownload).mockRejectedValueOnce(new Error('Transmission unreachable'));
+
+      await processWishlistIndexer();
+      expect(await getMoviesIndexerResult(user.id)).toHaveLength(0);
+
+      // Second pass should retry and succeed
+      await processWishlistIndexer();
+      expect(transmissionModule.startDownload).toHaveBeenCalledTimes(2);
+    });
+
+    it('should use cached results first and fall back to searchTorznab in triggerAutoGrabForWishlistItem', async () => {
+      const { triggerAutoGrabForWishlistItem } = await import('../../../server/modules/indexer');
+      const user = createUser('userTargetedAutoGrab').user;
+      user.settings.indexer = { ...sampleSettings };
+      updateUser(user);
+
+      writeStore('wishlist', user.id, [
+        { tmdb: 550, type: 'movie', title: 'Fight Club', original_title: 'Fight Club', releaseDate: '1999', addedAt: '2024-01-01', autoGrab: true },
+        { tmdb: 680, type: 'movie', title: 'Pulp Fiction', original_title: 'Pulp Fiction', releaseDate: '1994', addedAt: '2024-01-01', autoGrab: true },
+      ]);
+
+      // Cached result for 550
+      writeStore('indexer-movie-result', user.id, [
+        { title: 'Fight.Club.1999.1080p.MULTI', link: 'l1', guid: 'g-cached-550', tmdbId: '550', seeders: 15 },
+      ]);
+
+      const transmissionModule = await import('../../../server/modules/transmission');
+      vi.mocked(transmissionModule.startDownload).mockClear();
+      vi.mocked(torznabModule.searchTorznab).mockClear();
+
+      // Case 1: Cached hit -> should NOT call searchTorznab
+      await triggerAutoGrabForWishlistItem(user.id, 550, 'movie');
+      expect(torznabModule.searchTorznab).not.toHaveBeenCalled();
+      expect(transmissionModule.startDownload).toHaveBeenCalledWith(
+        user.id,
+        'g-cached-550',
+        'movie',
+        expect.objectContaining({ tmdbId: 550 }),
+      );
+
+      // Case 2: No cached hit for 680 -> should call searchTorznab
+      vi.mocked(tmdbModule.proxyTmdb).mockResolvedValueOnce({
+        id: 680,
+        title: 'Pulp Fiction',
+        original_title: 'Pulp Fiction',
+      });
+      vi.mocked(torznabModule.searchTorznab).mockResolvedValueOnce({
+        rss: {
+          channel: {
+            item: [
+              { title: 'Pulp.Fiction.1994.1080p.MULTI', link: 'l2', guid: 'g-search-680', 'torznab:attr': [{ name: 'tmdbid', value: '680' }, { name: 'seeders', value: '20' }] },
+            ],
+          },
+        },
+      } as any);
+
+      await triggerAutoGrabForWishlistItem(user.id, 680, 'movie');
+      expect(torznabModule.searchTorznab).toHaveBeenCalledTimes(1);
+      expect(transmissionModule.startDownload).toHaveBeenCalledWith(
+        user.id,
+        'g-search-680',
+        'movie',
+        expect.objectContaining({ tmdbId: 680 }),
+      );
+    });
+
+    it('should filter by minSeeders, size range, and excludedKeywords, and prioritize quality order', async () => {
+      const user = createUser('userAdvancedFilters').user;
+      user.settings.indexer = {
+        url: 'https://indexer.example.com',
+        token: 'tok-123',
+        qualities: ['2160p', '1080p'],
+        languages: ['MULTI'],
+        minSeeders: 5,
+        minSizeMb: 500,
+        maxSizeMb: 5000,
+        excludedKeywords: ['CAM', '3D'],
+      };
+      updateUser(user);
+
+      writeStore('wishlist', user.id, [
+        { tmdb: 550, type: 'movie', title: 'Fight Club', original_title: 'Fight Club', releaseDate: '1999', addedAt: '2024-01-01', autoGrab: true },
+      ]);
+
+      const mb = 1024 * 1024;
+      vi.mocked(torznabModule.rssTorznab).mockImplementation(async (_settings, type) => {
+        if (type === 'movie') {
+          return {
+            rss: {
+              channel: {
+                item: [
+                  // Excluded keyword CAM
+                  { title: 'Fight.Club.1999.1080p.MULTI.CAM', link: 'l1', guid: 'g-cam', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '50' }, { name: 'size', value: String(1500 * mb) }] },
+                  // Too few seeders
+                  { title: 'Fight.Club.1999.2160p.MULTI', link: 'l2', guid: 'g-low-seed', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '2' }, { name: 'size', value: String(2000 * mb) }] },
+                  // Too large (> 5000 MB)
+                  { title: 'Fight.Club.1999.2160p.MULTI.REMUX', link: 'l3', guid: 'g-too-big', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '30' }, { name: 'size', value: String(10000 * mb) }] },
+                  // Valid 1080p with MORE seeders
+                  { title: 'Fight.Club.1999.1080p.MULTI', link: 'l4', guid: 'g-1080', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '100' }, { name: 'size', value: String(2000 * mb) }] },
+                  // Valid 2160p with FEWER seeders -> should win because 2160p is #1 in qualities
+                  { title: 'Fight.Club.1999.2160p.MULTI', link: 'l5', guid: 'g-2160', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'seeders', value: '10' }, { name: 'size', value: String(4000 * mb) }] },
+                ],
+              },
+            },
+          } as any;
+        }
+        return { rss: { channel: { item: [] } } } as any;
+      });
+
+      const transmissionModule = await import('../../../server/modules/transmission');
+      vi.mocked(transmissionModule.startDownload).mockClear();
+
+      await processWishlistIndexer();
+
+      expect(transmissionModule.startDownload).toHaveBeenCalledTimes(1);
+      expect(transmissionModule.startDownload).toHaveBeenCalledWith(
+        user.id,
+        'g-2160',
+        'movie',
+        expect.objectContaining({ tmdbId: 550 }),
+      );
+    });
+
+    it('should expose configurable interval and status in getIndexerProcessStatus', async () => {
+      const { getIndexerProcessStatus } = await import('../../../server/modules/indexer');
+      updateGlobalConfig({ pullAuto: true, pullAutoIntervalMinutes: 15 });
+      updateIndexerProcess();
+
+      const status = getIndexerProcessStatus();
+      expect(status.active).toBe(true);
+      expect(status.intervalMinutes).toBe(15);
+      expect(status.nextRunAt).not.toBeNull();
+
+      updateGlobalConfig({ pullAuto: false });
+      updateIndexerProcess();
+      expect(getIndexerProcessStatus().active).toBe(false);
+    });
+  });
 });

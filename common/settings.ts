@@ -14,6 +14,10 @@ export interface IndexerSettings {
     qualities: string[];
     languages: string[];
     autoDownload?: boolean;
+    minSeeders?: number | null;
+    minSizeMb?: number | null;
+    maxSizeMb?: number | null;
+    excludedKeywords?: string[];
 }
 
 

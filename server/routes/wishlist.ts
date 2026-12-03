@@ -7,6 +7,7 @@ import {
   getWishlist,
   updateWishlistAutoGrab,
 } from '../modules/wishlist';
+import { scanAllWishlistForUser, triggerAutoGrabForWishlistItem } from '../modules/indexer';
 
 const router = Router();
 
@@ -37,6 +38,29 @@ router.patch('/wishlist/:id/autograb', (req, res) => {
     targetEpisode !== undefined ? Number(targetEpisode) : undefined,
   );
   res.json({ ok: updated });
+});
+
+router.post('/wishlist/scan', async (req, res) => {
+  const result = await scanAllWishlistForUser(req.user.id);
+  res.json({ ok: true, ...result });
+});
+
+router.post('/wishlist/:id/scan', async (req, res) => {
+  const tmdbId = Number.parseInt(req.params.id);
+  const type = req.body?.type === 'series' ? 'series' : 'movie';
+  const seasonNumber =
+    req.body?.seasonNumber !== undefined ? Number(req.body.seasonNumber) : undefined;
+  const episodeNumber =
+    req.body?.episodeNumber !== undefined ? Number(req.body.episodeNumber) : undefined;
+  const result = await triggerAutoGrabForWishlistItem(
+    req.user.id,
+    tmdbId,
+    type,
+    seasonNumber,
+    episodeNumber,
+    true,
+  );
+  res.json({ ok: true, ...result });
 });
 
 router.delete('/wishlist', async (req, res) => {

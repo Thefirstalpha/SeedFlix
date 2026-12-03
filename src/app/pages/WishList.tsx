@@ -1,4 +1,4 @@
-import { Heart, Trash2, Tv, X } from 'lucide-react';
+import { AlertTriangle, Heart, RefreshCw, Trash2, Tv, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge } from '../components/ui/badge';
@@ -13,10 +13,13 @@ import {
   rejectAllIndexerResults,
   rejectIndexerResult,
 } from '../services/indexerResultService';
+import { getPullAuto } from '../services/settingService';
 import { addTorrentToClient } from '../services/torrentService';
 import {
   getWishlist,
   removeMultipleFromWishlist,
+  scanAllWishlist,
+  scanWishlistItem,
   updateWishlistAutoGrab,
 } from '../services/wishlistService';
 import { WishListItem } from '../../../common/wishlist';
@@ -69,10 +72,17 @@ export function WishList() {
   const [indexerMovieResults, setIndexerMovieResults] = useState<IndexerMovieResult[]>([]);
   const [indexerSeriesResults, setIndexerSeriesResults] = useState<IndexerSeriesResult[]>([]);
   const [indexerError, setIndexerError] = useState<string | null>(null);
+  const [pullAutoEnabled, setPullAutoEnabled] = useState<boolean | null>(null);
+  const [scanningKey, setScanningKey] = useState<string | null>(null);
+  const [isScanningAll, setIsScanningAll] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
 
   useEffect(() => {
     void loadWishlist();
     void loadIndexerResults();
+    getPullAuto()
+      .then(setPullAutoEnabled)
+      .catch(() => setPullAutoEnabled(null));
   }, []);
 
   useEffect(() => {
@@ -285,9 +295,17 @@ export function WishList() {
 
   
 
+  const hasAutoGrabItems = wishlist.some(
+    (item) =>
+      Boolean(item.autoGrab) ||
+      Object.values(item.seasons || {}).some(
+        (s) => Boolean(s.autoGrab) || (s.autoGrabEpisodes?.length ?? 0) > 0,
+      ),
+  );
+
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Heart className="w-8 h-8 text-purple-400 fill-purple-400" />
           <div>
@@ -297,7 +315,57 @@ export function WishList() {
             </p>
           </div>
         </div>
+        {wishlist.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isScanningAll}
+            onClick={async () => {
+              setIsScanningAll(true);
+              setScanMessage(null);
+              try {
+                const res = await scanAllWishlist();
+                setScanMessage(
+                  t('wishlistPage.actions.scanResult', {
+                    found: res.foundCount,
+                    downloaded: res.downloadedCount,
+                  }),
+                );
+                await Promise.all([loadWishlist(), loadIndexerResults()]);
+              } finally {
+                setIsScanningAll(false);
+              }
+            }}
+            className="border-white/15 bg-white/5 hover:bg-white/10 text-white self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${isScanningAll ? 'animate-spin' : ''}`} />
+            {isScanningAll
+              ? t('wishlistPage.actions.scanning')
+              : t('wishlistPage.actions.scanAll')}
+          </Button>
+        )}
       </div>
+
+      {scanMessage && (
+        <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-4 py-2.5 text-sm text-cyan-200">
+          {scanMessage}
+        </div>
+      )}
+
+      {pullAutoEnabled === false && hasAutoGrabItems && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-amber-200">
+          <div className="flex items-center gap-2.5 text-sm">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>{t('wishlistPage.pullAutoDisabledWarning')}</span>
+          </div>
+          <Link
+            to="/settings"
+            className="text-sm font-medium text-amber-300 hover:text-amber-100 underline underline-offset-4 shrink-0"
+          >
+            {t('wishlistPage.openSettings')}
+          </Link>
+        </div>
+      )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="bg-white/10 border border-white/10 w-full max-w-md">
@@ -398,6 +466,24 @@ export function WishList() {
                       genre={movie.genre ?? ''}
                       autoGrab={movie.autoGrab}
                       onToggleAutoGrab={(val) => handleToggleAutoGrab(movie.tmdb, 'movie', val)}
+                      isScanning={scanningKey === `movie:${movie.tmdb}`}
+                      onScan={async () => {
+                        const key = `movie:${movie.tmdb}`;
+                        setScanningKey(key);
+                        setScanMessage(null);
+                        try {
+                          const res = await scanWishlistItem(movie.tmdb, 'movie');
+                          setScanMessage(
+                            t('wishlistPage.actions.scanResult', {
+                              found: res.foundCount,
+                              downloaded: res.downloadedCount,
+                            }),
+                          );
+                          await Promise.all([loadWishlist(), loadIndexerResults()]);
+                        } finally {
+                          setScanningKey(null);
+                        }
+                      }}
                       targets={movieTargets}
                       type="movie"
                       actionKey={actionKey}
@@ -522,6 +608,24 @@ export function WishList() {
                       rating={group.rating}
                       autoGrab={group.autoGrab}
                       onToggleAutoGrab={(val) => handleToggleAutoGrab(group.tmdb, 'series', val)}
+                      isScanning={scanningKey === `series:${group.tmdb}`}
+                      onScan={async () => {
+                        const key = `series:${group.tmdb}`;
+                        setScanningKey(key);
+                        setScanMessage(null);
+                        try {
+                          const res = await scanWishlistItem(group.tmdb, 'series');
+                          setScanMessage(
+                            t('wishlistPage.actions.scanResult', {
+                              found: res.foundCount,
+                              downloaded: res.downloadedCount,
+                            }),
+                          );
+                          await Promise.all([loadWishlist(), loadIndexerResults()]);
+                        } finally {
+                          setScanningKey(null);
+                        }
+                      }}
                       targets={groupTargets}
                       type="series"
                       actionKey={actionKey}

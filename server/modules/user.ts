@@ -79,6 +79,24 @@ export const getUser = (id: number): User | null => {
                 ? user.settings.indexer.languages.map(String)
                 : [],
               autoDownload: Boolean(user.settings.indexer?.autoDownload),
+              minSeeders:
+                user.settings.indexer?.minSeeders !== undefined &&
+                user.settings.indexer?.minSeeders !== null
+                  ? Number(user.settings.indexer.minSeeders)
+                  : null,
+              minSizeMb:
+                user.settings.indexer?.minSizeMb !== undefined &&
+                user.settings.indexer?.minSizeMb !== null
+                  ? Number(user.settings.indexer.minSizeMb)
+                  : null,
+              maxSizeMb:
+                user.settings.indexer?.maxSizeMb !== undefined &&
+                user.settings.indexer?.maxSizeMb !== null
+                  ? Number(user.settings.indexer.maxSizeMb)
+                  : null,
+              excludedKeywords: Array.isArray(user.settings.indexer?.excludedKeywords)
+                ? user.settings.indexer.excludedKeywords.map(String)
+                : [],
             },
       transmission:
         user.settings?.transmission === null

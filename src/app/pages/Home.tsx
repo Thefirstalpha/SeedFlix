@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchState } from '../context/SearchStateContext';
-import { Translator, useI18n } from '../i18n/LanguageProvider';
+import { useI18n } from '../i18n/LanguageProvider';
 import { getMovieGenres, getPopularMoviesPage, searchMoviesPage } from '../services/movieService';
 import { getPopularSeriesPage, getSeriesGenres, searchSeriesPage } from '../services/seriesService';
 import { searchMultiPage } from '../services/tmdbService';
@@ -8,111 +8,13 @@ import { HomeSearchBar } from '../components/home/HomeSearchBar';
 import { HomeFiltersModal } from '../components/home/HomeFiltersModal';
 import { MediaCarouselSection } from '../components/home/MediaCarouselSection';
 import { MediaGridSection, GridMediaItem } from '../components/home/MediaGridSection';
-
-const DEFAULT_LANGUAGE_OPTIONS = [
-  'fr',
-  'en',
-  'ja',
-  'ko',
-  'es',
-  'it',
-  'de',
-  'pt',
-  'ru',
-  'zh',
-  'unknown',
-];
-
-function toSortedUnique(items: string[]): string[] {
-  return Array.from(new Set(items)).sort((a, b) => a.localeCompare(b, 'fr'));
-}
-
-function normalizeLanguageCode(language: string | null | undefined): string {
-  const normalized = String(language || '')
-    .trim()
-    .toLowerCase();
-
-  if (!normalized) {
-    return 'unknown';
-  }
-
-  const map: Record<string, string> = {
-    fr: 'fr',
-    francais: 'fr',
-    français: 'fr',
-    french: 'fr',
-    en: 'en',
-    anglais: 'en',
-    english: 'en',
-    ja: 'ja',
-    japonais: 'ja',
-    japanese: 'ja',
-    ko: 'ko',
-    coreen: 'ko',
-    coréen: 'ko',
-    korean: 'ko',
-    es: 'es',
-    espagnol: 'es',
-    spanish: 'es',
-    it: 'it',
-    italien: 'it',
-    italian: 'it',
-    de: 'de',
-    allemand: 'de',
-    german: 'de',
-    pt: 'pt',
-    portugais: 'pt',
-    portuguese: 'pt',
-    ru: 'ru',
-    russe: 'ru',
-    russian: 'ru',
-    zh: 'zh',
-    chinois: 'zh',
-    chinese: 'zh',
-    inconnu: 'unknown',
-    unknown: 'unknown',
-  };
-
-  return map[normalized] || normalized;
-}
-
-function getLanguageLabel(language: string, t: Translator): string {
-  const normalized = normalizeLanguageCode(language);
-
-  const map: Record<string, string> = {
-    fr: t('home.languages.french'),
-    en: t('home.languages.english'),
-    ja: t('home.languages.japanese'),
-    ko: t('home.languages.korean'),
-    es: t('home.languages.spanish'),
-    it: t('home.languages.italian'),
-    de: t('home.languages.german'),
-    pt: t('home.languages.portuguese'),
-    ru: t('home.languages.russian'),
-    zh: t('home.languages.chinese'),
-    unknown: t('home.languages.unknown'),
-  };
-
-  return map[normalized] || language;
-}
-
-function yearToDateBounds(yearFrom: string, yearTo: string) {
-  const parsedFrom = Number(yearFrom);
-  const parsedTo = Number(yearTo);
-
-  const safeFrom = Number.isFinite(parsedFrom) && parsedFrom > 0 ? parsedFrom : undefined;
-  const safeTo = Number.isFinite(parsedTo) && parsedTo > 0 ? parsedTo : undefined;
-
-  return { safeFrom, safeTo };
-}
-
-function toTmdbOriginalLanguageCode(language: string): string | undefined {
-  const normalized = normalizeLanguageCode(language);
-  if (!normalized || normalized === 'all' || normalized === 'unknown') {
-    return undefined;
-  }
-  return normalized;
-}
+import {
+  DEFAULT_LANGUAGE_OPTIONS,
+  getLanguageLabel,
+  toSortedUnique,
+  toTmdbOriginalLanguageCode,
+  yearToDateBounds,
+} from '../utils/homeFilters';
 
 export function Home() {
   const { t, language } = useI18n();
