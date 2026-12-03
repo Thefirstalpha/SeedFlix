@@ -27,7 +27,7 @@ jobs:
     name: Build and Push Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.event_name == 'release' || (github.event_name == 'workflow_call' && inputs.tag != '')
+    if: github.event_name == 'release' || inputs.tag != ''
     steps:
       - name: Resolve release tag
         id: release_tag
@@ -83,7 +83,7 @@ jobs:
     name: Build and Push Docker image (dev)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_call' && inputs.tag == '')
+    if: github.event_name == 'workflow_dispatch' && inputs.tag == ''
     steps:
       - name: Checkout
         uses: actions/checkout@v4
