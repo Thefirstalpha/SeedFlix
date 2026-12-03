@@ -7,17 +7,16 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 ## 📊 Avancement
 
 ### ✅ Étapes réalisées
-- [x] Définition de 3 directions visuelles distinctes (*Cinema Glass*, *Cockpit Seedbox*, *OLED Minimal*).
-- [x] Génération des **8 écrans complets** pour **Cinema Glass**.
-- [x] Génération quasi-complète pour **Cockpit Seedbox** (7/8 : Accueil, Détails Film, Détails Série, Wishlist, Téléchargements, Paramètres, Startup).
-- [x] Génération partielle pour **OLED Minimal** (5/8 : Accueil, Détails Film, Détails Série, Téléchargements, Startup).
+- [x] Définition de 4 directions visuelles (*Cinema Glass*, *Cockpit Seedbox*, *OLED Minimal*, *Vice Sunset*).
+- [x] Génération des **8 écrans complets** pour **Cinema Glass** et **Vice Sunset**.
+- [x] Génération quasi-complète pour **Cockpit Seedbox** (7/8) et partielle pour **OLED Minimal** (5/8).
 
 ### ⏳ Étapes restantes
-- [ ] **Générer les maquettes du 4ᵉ thème retenu : *Vice Sunset* (0/8 écrans)** *(en attente de réinitialisation du quota de génération d'images `gemini-3.1-flash-image`)* — en combinant :
+- [x] **Générer les 8 maquettes du 4ᵉ thème retenu : *Vice Sunset*** (rendu HTML/CSS haute résolution 1920×1080) combinant :
   - La charte **Vice Sunset** (*Task* / *Fluxo*) : fonds neutres `#181818` / `#1f1f1f` + dégradés `#ff5fa2` → `#ff8a3d` → `#b392ff`.
   - La mise en page de la **page principale** façon **Cinema Glass**.
-  - Les **mini-graphes en haut** de la page **Téléchargements** façon **OLED Minimal**.
-- [ ] *(Optionnel)* Compléter les maquettes restantes de *Cockpit Seedbox* (1) et *OLED Minimal* (3) si besoin de comparaison.
+  - Les **mini-graphes en haut** de la page **Téléchargements** façon *OLED Minimal*.
+- [ ] **Validation finale du thème Vice Sunset** avant implémentation.
 - [ ] **Implémentation des tokens CSS** dans `src/styles/theme.css` (couleurs, rayons, bordures, typographie).
 - [ ] **Refactorisation du layout principal** (`Root.tsx`) et mise à jour des pages (`Home`, `MovieDetails`, `SeriesDetails`, `WishList`, `Downloads`, `FtpExplorer`, `Settings`, `InitialSetup`).
 - [ ] **Vérification responsive** (desktop, tablette, mobile) + tests visuels.
@@ -126,7 +125,7 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 
 ---
 
-## 🌅 4. Vice Sunset *(Charte Task & Fluxo — Thème retenu, 0/8 écrans)*
+## 🌅 4. Vice Sunset *(Charte Task & Fluxo — Thème retenu, 8/8 écrans)*
 
 Inspiré directement des design tokens de **Fluxo** et **Task** : **fonds neutres** (façon éditeurs de code *Modern*), réservant la couleur aux cadres actifs, textes d'accent, boutons d'action et graphiques.
 
@@ -145,4 +144,27 @@ Inspiré directement des design tokens de **Fluxo** et **Task** : **fonds neutre
   - **Téléchargements** : mini-graphes temps réel en haut (inspirés d'*OLED Minimal*) avec la palette *Vice Sunset* (`#dd2a80` / `#ff5fa2` pour ↓, `#0e9b8f` / `#2dd4c4` pour ↑).
 
 ### Captures d'écran — Vice Sunset
-*En attente de réinitialisation du quota de génération d'images (`429 RESOURCE_EXHAUSTED`).*
+
+#### 1. Page principale (Accueil)
+![Vice Sunset — Page principale](./mockups/vs_home.png)
+
+#### 2. Détails d'un film
+![Vice Sunset — Détails Film](./mockups/vs_movie_details.png)
+
+#### 3. Détails d'une série
+![Vice Sunset — Détails Série](./mockups/vs_series_details.png)
+
+#### 4. Wishlist & Auto-Grab
+![Vice Sunset — Wishlist](./mockups/vs_wishlist.png)
+
+#### 5. Téléchargements (Transmission)
+![Vice Sunset — Téléchargements](./mockups/vs_downloads.png)
+
+#### 6. Explorateur FTP
+![Vice Sunset — Explorateur FTP](./mockups/vs_ftp.png)
+
+#### 7. Paramètres
+![Vice Sunset — Paramètres](./mockups/vs_settings.png)
+
+#### 8. Page de startup (Première connexion)
+![Vice Sunset — Startup](./mockups/vs_setup.png)
