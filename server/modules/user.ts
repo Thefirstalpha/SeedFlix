@@ -46,6 +46,29 @@ export function serializeUser(user: User): Record<string, any> {
   return copy;
 }
 
+function parseOptionalPositiveNumber(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function normalizeUserIndexerSettings(raw: any): User['settings']['indexer'] {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  return {
+    url: String(raw.url || ''),
+    token: decryptSecret(String(raw.token || '')) || '',
+    qualities: Array.isArray(raw.qualities) ? raw.qualities.map(String) : [],
+    languages: Array.isArray(raw.languages) ? raw.languages.map(String) : [],
+    autoDownload: Boolean(raw.autoDownload),
+    minSeeders: parseOptionalPositiveNumber(raw.minSeeders),
+    minSizeMb: parseOptionalPositiveNumber(raw.minSizeMb),
+    maxSizeMb: parseOptionalPositiveNumber(raw.maxSizeMb),
+    excludedKeywords: Array.isArray(raw.excludedKeywords) ? raw.excludedKeywords.map(String) : [],
+  };
+}
+
 export const getUser = (id: number): User | null => {
   const user = readStore('user', id);
   if (!user) return null;
@@ -66,38 +89,7 @@ export const getUser = (id: number): User | null => {
       legalAccepted,
     },
     settings: {
-      indexer:
-        user.settings?.indexer === null
-          ? null
-          : {
-              url: String(user.settings.indexer?.url || ''),
-              token: decryptSecret(String(user.settings.indexer?.token || '')) || '',
-              qualities: Array.isArray(user.settings.indexer?.qualities)
-                ? user.settings.indexer.qualities.map(String)
-                : [],
-              languages: Array.isArray(user.settings.indexer?.languages)
-                ? user.settings.indexer.languages.map(String)
-                : [],
-              autoDownload: Boolean(user.settings.indexer?.autoDownload),
-              minSeeders:
-                user.settings.indexer?.minSeeders !== undefined &&
-                user.settings.indexer?.minSeeders !== null
-                  ? Number(user.settings.indexer.minSeeders)
-                  : null,
-              minSizeMb:
-                user.settings.indexer?.minSizeMb !== undefined &&
-                user.settings.indexer?.minSizeMb !== null
-                  ? Number(user.settings.indexer.minSizeMb)
-                  : null,
-              maxSizeMb:
-                user.settings.indexer?.maxSizeMb !== undefined &&
-                user.settings.indexer?.maxSizeMb !== null
-                  ? Number(user.settings.indexer.maxSizeMb)
-                  : null,
-              excludedKeywords: Array.isArray(user.settings.indexer?.excludedKeywords)
-                ? user.settings.indexer.excludedKeywords.map(String)
-                : [],
-            },
+      indexer: normalizeUserIndexerSettings(user.settings?.indexer),
       transmission:
         user.settings?.transmission === null
           ? null

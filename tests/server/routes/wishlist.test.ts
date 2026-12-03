@@ -182,5 +182,23 @@ describe('Route: /api/wishlist', () => {
     const getRes3 = await request(app).get('/api/wishlist/550').set('Cookie', cookie);
     expect(getRes3.body.content.autoGrab).toBe(true);
   });
+
+  it('should scan a specific wishlist item and scan all wishlist items via POST', async () => {
+    const { user } = createUser('wishScanUser');
+    const cookie = createSessionCookie(user.id);
+
+    const itemScanRes = await request(app)
+      .post('/api/wishlist/550/scan')
+      .set('Cookie', cookie)
+      .send({ type: 'movie' });
+    expect(itemScanRes.status).toBe(200);
+    expect(itemScanRes.body.ok).toBe(true);
+
+    const allScanRes = await request(app)
+      .post('/api/wishlist/scan')
+      .set('Cookie', cookie);
+    expect(allScanRes.status).toBe(200);
+    expect(allScanRes.body.ok).toBe(true);
+  });
 });
 

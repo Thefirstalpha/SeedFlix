@@ -937,5 +937,86 @@ describe('indexer module', () => {
       updateIndexerProcess();
       expect(getIndexerProcessStatus().active).toBe(false);
     });
+
+    it('should handle series targeted auto-grab, classic favorite storage, and scanAllWishlistForUser', async () => {
+      const { triggerAutoGrabForWishlistItem, scanAllWishlistForUser } = await import(
+        '../../../server/modules/indexer'
+      );
+      const user = createUser('userSeriesScan').user;
+      user.settings.indexer = { ...sampleSettings, minSizeMb: 500 };
+      updateUser(user);
+
+      writeStore('wishlist', user.id, [
+        {
+          tmdb: 550,
+          type: 'movie',
+          title: 'Fight Club',
+          original_title: 'Fight Club',
+          releaseDate: '1999',
+          addedAt: '2024-01-01',
+          autoGrab: false,
+        },
+        {
+          tmdb: 1399,
+          type: 'series',
+          title: 'Game of Thrones',
+          original_title: 'Game of Thrones',
+          releaseDate: '2011',
+          addedAt: '2024-01-01',
+          all_seasons: true,
+          autoGrab: true,
+        },
+      ]);
+
+      const mb = 1024 * 1024;
+      vi.mocked(tmdbModule.proxyTmdb).mockImplementation(async (path: string) => {
+        if (path.includes('/movie/550')) {
+          return { id: 550, title: 'Fight Club', original_title: 'Fight Club' };
+        }
+        return { id: 1399, name: 'Game of Thrones', original_name: 'Game of Thrones' };
+      });
+
+      vi.mocked(torznabModule.searchTorznab).mockImplementation(async (_s, _q, tmdbId) => {
+        if (tmdbId === 550) {
+          return {
+            rss: {
+              channel: {
+                item: [
+                  // Too small (< 500 MB) -> rejected
+                  { title: 'Fight.Club.1999.1080p.MULTI.Tiny', link: 'l0', guid: 'g-tiny', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'size', value: String(100 * mb) }] },
+                  // Valid classic match -> stored when storeNonAutoGrabMatches = true
+                  { title: 'Fight.Club.1999.1080p.MULTI', link: 'l1', guid: 'g-classic-550', 'torznab:attr': [{ name: 'tmdbid', value: '550' }, { name: 'size', value: String(1500 * mb) }] },
+                ],
+              },
+            },
+          } as any;
+        }
+        return {
+          rss: {
+            channel: {
+              item: [
+                { title: 'Game.of.Thrones.S01E01.1080p.MULTI', link: 'l2', guid: 'g-got-e1', 'torznab:attr': [{ name: 'tmdbid', value: '1399' }, { name: 'seeders', value: '20' }, { name: 'size', value: String(1200 * mb) }] },
+                { title: 'Game.of.Thrones.S01E02.1080p.MULTI', link: 'l3', guid: 'g-got-e2', 'torznab:attr': [{ name: 'tmdbid', value: '1399' }, { name: 'seeders', value: '25' }, { name: 'size', value: String(1200 * mb) }] },
+              ],
+            },
+          },
+        } as any;
+      });
+
+      const transmissionModule = await import('../../../server/modules/transmission');
+      vi.mocked(transmissionModule.startDownload).mockClear();
+
+      const scanRes = await scanAllWishlistForUser(user.id);
+      expect(scanRes.foundCount).toBe(3);
+      expect(scanRes.downloadedCount).toBe(2);
+
+      // Classic favorite should be stored in indexer-movie-result
+      const storedMovies = await getMoviesIndexerResult(user.id);
+      expect(storedMovies.some((m) => m.guid === 'g-classic-550')).toBe(true);
+
+      // Missing wishlist item returns 0/0 cleanly
+      const missingRes = await triggerAutoGrabForWishlistItem(user.id, 999999, 'movie');
+      expect(missingRes).toEqual({ foundCount: 0, downloadedCount: 0 });
+    });
   });
 });

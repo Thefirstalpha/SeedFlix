@@ -435,70 +435,88 @@ export async function rejectAllIndexerResultsByGuids(
   }
 }
 
+function matchesQualityFilter(
+  result: IndexerMovieResult | IndexerSeriesResult,
+  qualities?: string[],
+): boolean {
+  if (!Array.isArray(qualities) || qualities.length === 0 || qualities.includes('all')) {
+    return true;
+  }
+  const normalizedQuality = normalizeQuality(extractQuality(result.title) || result.quality);
+  if (!normalizedQuality) return false;
+  const targetQualities = qualities.map(normalizeQuality).filter(Boolean);
+  return targetQualities.includes(normalizedQuality);
+}
+
+function matchesLanguageFilter(
+  result: IndexerMovieResult | IndexerSeriesResult,
+  languages?: string[],
+): boolean {
+  if (!Array.isArray(languages) || languages.length === 0 || languages.includes('all')) {
+    return true;
+  }
+  const normalizedLanguage = normalizeLanguage(extractLanguage(result.title) || result.language);
+  if (!normalizedLanguage) return false;
+  const targetLanguages = languages.map(normalizeLanguage).filter(Boolean);
+  return targetLanguages.includes(normalizedLanguage);
+}
+
+function matchesSeedersAndSizeFilter(
+  result: IndexerMovieResult | IndexerSeriesResult,
+  settings: IndexerSettings,
+): boolean {
+  if (
+    settings.minSeeders &&
+    settings.minSeeders > 0 &&
+    (result.seeders ?? 0) < settings.minSeeders
+  ) {
+    return false;
+  }
+  if (result.size === undefined || result.size === null) {
+    return true;
+  }
+  if (
+    settings.minSizeMb &&
+    settings.minSizeMb > 0 &&
+    result.size < settings.minSizeMb * 1024 * 1024
+  ) {
+    return false;
+  }
+  if (
+    settings.maxSizeMb &&
+    settings.maxSizeMb > 0 &&
+    result.size > settings.maxSizeMb * 1024 * 1024
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function matchesExcludedKeywords(
+  result: IndexerMovieResult | IndexerSeriesResult,
+  excludedKeywords?: string[],
+): boolean {
+  if (!Array.isArray(excludedKeywords) || excludedKeywords.length === 0) {
+    return true;
+  }
+  const lowerTitle = String(result.title || '').toLowerCase();
+  return !excludedKeywords.some((kw) => {
+    const normalizedKw = kw.trim().toLowerCase();
+    return Boolean(normalizedKw && lowerTitle.includes(normalizedKw));
+  });
+}
+
 export function matchesIndexerFilters(
   result: IndexerMovieResult | IndexerSeriesResult,
   settings?: IndexerSettings | null,
 ): boolean {
   if (!settings) return true;
-
-  const qualities = settings.qualities;
-  if (Array.isArray(qualities) && qualities.length > 0 && !qualities.includes('all')) {
-    const rawQuality = extractQuality(result.title) || result.quality;
-    const normalizedQuality = normalizeQuality(rawQuality);
-    if (!normalizedQuality) {
-      return false;
-    }
-    const targetQualities = qualities.map(normalizeQuality).filter(Boolean);
-    const hasMatchingQuality = targetQualities.includes(normalizedQuality);
-    if (!hasMatchingQuality) {
-      return false;
-    }
-  }
-
-  const languages = settings.languages;
-  if (Array.isArray(languages) && languages.length > 0 && !languages.includes('all')) {
-    const rawLanguage = extractLanguage(result.title) || result.language;
-    const normalizedLanguage = normalizeLanguage(rawLanguage);
-    if (!normalizedLanguage) {
-      return false;
-    }
-    const targetLanguages = languages.map(normalizeLanguage).filter(Boolean);
-    const hasMatchingLanguage = targetLanguages.includes(normalizedLanguage);
-    if (!hasMatchingLanguage) {
-      return false;
-    }
-  }
-
-  if (settings.minSeeders && settings.minSeeders > 0) {
-    if ((result.seeders ?? 0) < settings.minSeeders) {
-      return false;
-    }
-  }
-
-  if (result.size !== undefined && result.size !== null) {
-    if (settings.minSizeMb && settings.minSizeMb > 0) {
-      if (result.size < settings.minSizeMb * 1024 * 1024) {
-        return false;
-      }
-    }
-    if (settings.maxSizeMb && settings.maxSizeMb > 0) {
-      if (result.size > settings.maxSizeMb * 1024 * 1024) {
-        return false;
-      }
-    }
-  }
-
-  if (Array.isArray(settings.excludedKeywords) && settings.excludedKeywords.length > 0) {
-    const lowerTitle = String(result.title || '').toLowerCase();
-    for (const kw of settings.excludedKeywords) {
-      const normalizedKw = kw.trim().toLowerCase();
-      if (normalizedKw && lowerTitle.includes(normalizedKw)) {
-        return false;
-      }
-    }
-  }
-
-  return true;
+  return (
+    matchesQualityFilter(result, settings.qualities) &&
+    matchesLanguageFilter(result, settings.languages) &&
+    matchesSeedersAndSizeFilter(result, settings) &&
+    matchesExcludedKeywords(result, settings.excludedKeywords)
+  );
 }
 
 export async function extractWishlistItemsFromIndexerResults(
@@ -811,6 +829,161 @@ async function autoGrabSeries(
   return { downloadedGuids, downloadedTargetKeys, failedGuids };
 }
 
+async function triggerAutoGrabForMovie(
+  userId: number,
+  tmdbId: number,
+  item: WishListItem,
+  indexerSettings: IndexerSettings,
+  blacklist: Set<string>,
+  storeNonAutoGrabMatches: boolean,
+): Promise<{ foundCount: number; downloadedCount: number }> {
+  const cachedMovies = (
+    (readStore('indexer-movie-result', userId) || []) as IndexerMovieResult[]
+  ).filter((m) => Number(m.tmdbId) === tmdbId && !blacklist.has(`movie:${m.tmdbId}:${m.guid}`));
+  const { movies: cachedMatches } = await extractWishlistItemsFromIndexerResults(
+    [item],
+    cachedMovies,
+    [],
+    indexerSettings,
+  );
+
+  let candidates = cachedMatches;
+  let cameFromSearch = false;
+  if (candidates.length === 0) {
+    cameFromSearch = true;
+    const searchResults = await searchMovieIndexer(userId, tmdbId);
+    const nonBlacklisted = searchResults.filter(
+      (m) => !blacklist.has(`movie:${m.tmdbId}:${m.guid}`),
+    );
+    const { movies: searchMatches } = await extractWishlistItemsFromIndexerResults(
+      [item],
+      nonBlacklisted,
+      [],
+      indexerSettings,
+    );
+    candidates = searchMatches;
+  }
+
+  if (candidates.length === 0) return { foundCount: 0, downloadedCount: 0 };
+
+  const { downloadedGuids } = await autoGrabMovies(userId, candidates);
+  if (downloadedGuids.size > 0) {
+    const downloaded = candidates.find((c) => downloadedGuids.has(c.guid));
+    addNotification(userId, {
+      title: 'Téléchargement automatique lancé',
+      message: downloaded?.title || item.title || `Film #${tmdbId}`,
+      type: 'success',
+      data: { tmdbId, type: 'movie' },
+    });
+  } else if (storeNonAutoGrabMatches && cameFromSearch) {
+    runInTransaction(({ writeStore }) => {
+      const existing = (readStore('indexer-movie-result', userId) || []) as IndexerMovieResult[];
+      const existingKeys = new Set(existing.map((m) => `movie:${m.tmdbId}:${m.guid}`));
+      const toAppend = candidates.filter((m) => !existingKeys.has(`movie:${m.tmdbId}:${m.guid}`));
+      if (toAppend.length > 0) {
+        writeStore('indexer-movie-result', userId, [...existing, ...toAppend]);
+      }
+    });
+  }
+  return { foundCount: candidates.length, downloadedCount: downloadedGuids.size };
+}
+
+function notifySeriesAutoGrab(
+  userId: number,
+  tmdbId: number,
+  item: WishListItem,
+  candidates: IndexerSeriesResult[],
+  downloadedGuids: Set<string>,
+) {
+  if (downloadedGuids.size === 1) {
+    const downloaded = candidates.find((c) => downloadedGuids.has(c.guid));
+    addNotification(userId, {
+      title: 'Téléchargement automatique lancé',
+      message: downloaded?.title || item.title || `Série #${tmdbId}`,
+      type: 'success',
+      data: { tmdbId, type: 'series' },
+    });
+  } else if (downloadedGuids.size > 1) {
+    const titles = candidates
+      .filter((c) => downloadedGuids.has(c.guid))
+      .map((c) => c.title || `Série #${tmdbId}`);
+    addNotification(userId, {
+      title: `${downloadedGuids.size} téléchargements automatiques d'épisodes lancés`,
+      message:
+        titles.slice(0, 3).join(', ') + (titles.length > 3 ? `… (+${titles.length - 3})` : ''),
+      type: 'success',
+      data: { count: downloadedGuids.size, type: 'series' },
+    });
+  }
+}
+
+async function triggerAutoGrabForSeries(
+  userId: number,
+  tmdbId: number,
+  item: WishListItem,
+  indexerSettings: IndexerSettings,
+  blacklist: Set<string>,
+  seasonNumber?: number,
+  episodeNumber?: number,
+  storeNonAutoGrabMatches = false,
+): Promise<{ foundCount: number; downloadedCount: number }> {
+  const cachedSeries = (
+    (readStore('indexer-series-result', userId) || []) as IndexerSeriesResult[]
+  ).filter((s) => Number(s.tmdbId) === tmdbId && !blacklist.has(`series:${s.tmdbId}:${s.guid}`));
+  const { series: cachedMatches } = await extractWishlistItemsFromIndexerResults(
+    [item],
+    [],
+    cachedSeries,
+    indexerSettings,
+  );
+
+  const filterTargetScope = (list: IndexerSeriesResult[]) =>
+    list.filter((s) => {
+      if (
+        seasonNumber !== undefined &&
+        s.seasonNumber !== undefined &&
+        s.seasonNumber !== seasonNumber
+      ) {
+        return false;
+      }
+      return episodeNumber === undefined || s.episodeNumber === episodeNumber;
+    });
+
+  let candidates = filterTargetScope(cachedMatches);
+  let cameFromSearch = false;
+  if (candidates.length === 0) {
+    cameFromSearch = true;
+    const searchResults = await searchSeriesIndexer(userId, tmdbId, 100, 0, seasonNumber);
+    const nonBlacklisted = searchResults.filter(
+      (s) => !blacklist.has(`series:${s.tmdbId}:${s.guid}`),
+    );
+    const { series: searchMatches } = await extractWishlistItemsFromIndexerResults(
+      [item],
+      [],
+      nonBlacklisted,
+      indexerSettings,
+    );
+    candidates = filterTargetScope(searchMatches);
+  }
+
+  if (candidates.length === 0) return { foundCount: 0, downloadedCount: 0 };
+
+  const { downloadedGuids } = await autoGrabSeries(userId, candidates);
+  if (downloadedGuids.size > 0) {
+    notifySeriesAutoGrab(userId, tmdbId, item, candidates, downloadedGuids);
+  } else if (storeNonAutoGrabMatches && cameFromSearch) {
+    runInTransaction(({ writeStore }) => {
+      const existing = (readStore('indexer-series-result', userId) || []) as IndexerSeriesResult[];
+      const existingKeys = new Set(existing.map((s) => `series:${s.tmdbId}:${s.guid}`));
+      const toAppend = candidates.filter((s) => !existingKeys.has(`series:${s.tmdbId}:${s.guid}`));
+      if (toAppend.length > 0) {
+        writeStore('indexer-series-result', userId, [...existing, ...toAppend]);
+      }
+    });
+  }
+  return { foundCount: candidates.length, downloadedCount: downloadedGuids.size };
+}
+
 export async function triggerAutoGrabForWishlistItem(
   userId: number,
   tmdbId: number,
@@ -819,6 +992,8 @@ export async function triggerAutoGrabForWishlistItem(
   episodeNumber?: number,
   storeNonAutoGrabMatches = false,
 ): Promise<{ foundCount: number; downloadedCount: number }> {
+  const safeTmdbId = Number(tmdbId) || 0;
+  const safeType = type === 'series' ? 'series' : 'movie';
   try {
     const indexerSettings = getIndexerSettings(userId);
     if (!indexerSettings) {
@@ -826,151 +1001,39 @@ export async function triggerAutoGrabForWishlistItem(
     }
 
     const wishlist = await getWishlist(userId);
-    const item = wishlist.find((i) => i.tmdb === tmdbId && i.type === type);
+    const item = wishlist.find((i) => i.tmdb === safeTmdbId && i.type === safeType);
     if (!item) {
       return { foundCount: 0, downloadedCount: 0 };
     }
 
     const blacklist = new Set<string>((readStore('indexer-blacklist', userId) || []) as string[]);
 
-    if (type === 'movie') {
-      const cachedMovies = (
-        (readStore('indexer-movie-result', userId) || []) as IndexerMovieResult[]
-      ).filter((m) => Number(m.tmdbId) === tmdbId && !blacklist.has(`movie:${m.tmdbId}:${m.guid}`));
-      const { movies: cachedMatches } = await extractWishlistItemsFromIndexerResults(
-        [item],
-        cachedMovies,
-        [],
+    if (safeType === 'movie') {
+      return await triggerAutoGrabForMovie(
+        userId,
+        safeTmdbId,
+        item,
         indexerSettings,
+        blacklist,
+        storeNonAutoGrabMatches,
       );
-
-      let candidates = cachedMatches;
-      let cameFromSearch = false;
-      if (candidates.length === 0) {
-        cameFromSearch = true;
-        const searchResults = await searchMovieIndexer(userId, tmdbId);
-        const nonBlacklisted = searchResults.filter(
-          (m) => !blacklist.has(`movie:${m.tmdbId}:${m.guid}`),
-        );
-        const { movies: searchMatches } = await extractWishlistItemsFromIndexerResults(
-          [item],
-          nonBlacklisted,
-          [],
-          indexerSettings,
-        );
-        candidates = searchMatches;
-      }
-
-      if (candidates.length === 0) return { foundCount: 0, downloadedCount: 0 };
-
-      const { downloadedGuids } = await autoGrabMovies(userId, candidates);
-      if (downloadedGuids.size > 0) {
-        const downloaded = candidates.find((c) => downloadedGuids.has(c.guid));
-        addNotification(userId, {
-          title: 'Téléchargement automatique lancé',
-          message: downloaded?.title || item.title || `Film #${tmdbId}`,
-          type: 'success',
-          data: { tmdbId, type: 'movie' },
-        });
-      } else if (storeNonAutoGrabMatches && cameFromSearch) {
-        runInTransaction(({ writeStore }) => {
-          const existing = (readStore('indexer-movie-result', userId) ||
-            []) as IndexerMovieResult[];
-          const existingKeys = new Set(existing.map((m) => `movie:${m.tmdbId}:${m.guid}`));
-          const toAppend = candidates.filter(
-            (m) => !existingKeys.has(`movie:${m.tmdbId}:${m.guid}`),
-          );
-          if (toAppend.length > 0) {
-            writeStore('indexer-movie-result', userId, [...existing, ...toAppend]);
-          }
-        });
-      }
-      return { foundCount: candidates.length, downloadedCount: downloadedGuids.size };
-    } else {
-      const cachedSeries = (
-        (readStore('indexer-series-result', userId) || []) as IndexerSeriesResult[]
-      ).filter(
-        (s) => Number(s.tmdbId) === tmdbId && !blacklist.has(`series:${s.tmdbId}:${s.guid}`),
-      );
-      const { series: cachedMatches } = await extractWishlistItemsFromIndexerResults(
-        [item],
-        [],
-        cachedSeries,
-        indexerSettings,
-      );
-
-      const filterTargetScope = (list: IndexerSeriesResult[]) =>
-        list.filter((s) => {
-          if (
-            seasonNumber !== undefined &&
-            s.seasonNumber !== undefined &&
-            s.seasonNumber !== seasonNumber
-          ) {
-            return false;
-          }
-          if (episodeNumber !== undefined && s.episodeNumber !== episodeNumber) {
-            return false;
-          }
-          return true;
-        });
-
-      let candidates = filterTargetScope(cachedMatches);
-      let cameFromSearch = false;
-      if (candidates.length === 0) {
-        cameFromSearch = true;
-        const searchResults = await searchSeriesIndexer(userId, tmdbId, 100, 0, seasonNumber);
-        const nonBlacklisted = searchResults.filter(
-          (s) => !blacklist.has(`series:${s.tmdbId}:${s.guid}`),
-        );
-        const { series: searchMatches } = await extractWishlistItemsFromIndexerResults(
-          [item],
-          [],
-          nonBlacklisted,
-          indexerSettings,
-        );
-        candidates = filterTargetScope(searchMatches);
-      }
-
-      if (candidates.length === 0) return { foundCount: 0, downloadedCount: 0 };
-
-      const { downloadedGuids } = await autoGrabSeries(userId, candidates);
-      if (downloadedGuids.size === 1) {
-        const downloaded = candidates.find((c) => downloadedGuids.has(c.guid));
-        addNotification(userId, {
-          title: 'Téléchargement automatique lancé',
-          message: downloaded?.title || item.title || `Série #${tmdbId}`,
-          type: 'success',
-          data: { tmdbId, type: 'series' },
-        });
-      } else if (downloadedGuids.size > 1) {
-        const titles = candidates
-          .filter((c) => downloadedGuids.has(c.guid))
-          .map((c) => c.title || `Série #${tmdbId}`);
-        addNotification(userId, {
-          title: `${downloadedGuids.size} téléchargements automatiques d'épisodes lancés`,
-          message:
-            titles.slice(0, 3).join(', ') + (titles.length > 3 ? `… (+${titles.length - 3})` : ''),
-          type: 'success',
-          data: { count: downloadedGuids.size, type: 'series' },
-        });
-      } else if (storeNonAutoGrabMatches && cameFromSearch) {
-        runInTransaction(({ writeStore }) => {
-          const existing = (readStore('indexer-series-result', userId) ||
-            []) as IndexerSeriesResult[];
-          const existingKeys = new Set(existing.map((s) => `series:${s.tmdbId}:${s.guid}`));
-          const toAppend = candidates.filter(
-            (s) => !existingKeys.has(`series:${s.tmdbId}:${s.guid}`),
-          );
-          if (toAppend.length > 0) {
-            writeStore('indexer-series-result', userId, [...existing, ...toAppend]);
-          }
-        });
-      }
-      return { foundCount: candidates.length, downloadedCount: downloadedGuids.size };
     }
+    return await triggerAutoGrabForSeries(
+      userId,
+      safeTmdbId,
+      item,
+      indexerSettings,
+      blacklist,
+      seasonNumber,
+      episodeNumber,
+      storeNonAutoGrabMatches,
+    );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.log(`Targeted auto-grab failed for ${type} #${tmdbId} (user ${userId}): ${message}`);
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const sanitizedMessage = rawMessage.replaceAll(/[\r\n]/g, ' ');
+    console.log(
+      `Targeted auto-grab failed for ${safeType} #${safeTmdbId} (user ${Number(userId)}): ${sanitizedMessage}`,
+    );
     return { foundCount: 0, downloadedCount: 0 };
   }
 }
@@ -979,21 +1042,18 @@ export async function scanAllWishlistForUser(
   userId: number,
 ): Promise<{ foundCount: number; downloadedCount: number }> {
   const wishlist = await getWishlist(userId);
-  let foundCount = 0;
-  let downloadedCount = 0;
-  for (const item of wishlist) {
-    const res = await triggerAutoGrabForWishlistItem(
-      userId,
-      item.tmdb,
-      item.type,
-      undefined,
-      undefined,
-      true,
-    );
-    foundCount += res.foundCount;
-    downloadedCount += res.downloadedCount;
-  }
-  return { foundCount, downloadedCount };
+  const results = await Promise.all(
+    wishlist.map((item) =>
+      triggerAutoGrabForWishlistItem(userId, item.tmdb, item.type, undefined, undefined, true),
+    ),
+  );
+  return results.reduce(
+    (acc, res) => ({
+      foundCount: acc.foundCount + res.foundCount,
+      downloadedCount: acc.downloadedCount + res.downloadedCount,
+    }),
+    { foundCount: 0, downloadedCount: 0 },
+  );
 }
 
 // Automated job to search wishlist items in the indexer and update their status
@@ -1047,16 +1107,21 @@ export async function processWishlistIndexer() {
         );
 
         // Auto-Download (Auto-Grab) pour les favoris ayant l'option activée
-        const {
-          downloadedGuids: autoDownloadedMovieGuids,
-          downloadedTargetKeys: autoDownloadedMovieTargets,
-          failedGuids: failedMovieGuids,
-        } = await autoGrabMovies(user.id, remainingMovies);
-        const {
-          downloadedGuids: autoDownloadedSeriesGuids,
-          downloadedTargetKeys: autoDownloadedSeriesTargets,
-          failedGuids: failedSeriesGuids,
-        } = await autoGrabSeries(user.id, remainingSeries);
+        const [
+          {
+            downloadedGuids: autoDownloadedMovieGuids,
+            downloadedTargetKeys: autoDownloadedMovieTargets,
+            failedGuids: failedMovieGuids,
+          },
+          {
+            downloadedGuids: autoDownloadedSeriesGuids,
+            downloadedTargetKeys: autoDownloadedSeriesTargets,
+            failedGuids: failedSeriesGuids,
+          },
+        ] = await Promise.all([
+          autoGrabMovies(user.id, remainingMovies),
+          autoGrabSeries(user.id, remainingSeries),
+        ]);
 
         // Ne persister dans indexer-*-result que les résultats non consommés et non en échec d'auto-download
         const moviesToStore = remainingMovies.filter(
