@@ -1,8 +1,10 @@
 import React, { useRef, useEffect } from 'react';
-import { LayoutGrid, List, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Bookmark, Compass, LayoutGrid, List, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { useI18n } from '../../i18n/LanguageProvider';
+import type { TrackerAccountStatus } from '../../../common/trackers';
+import type { TrackerFilterValue } from '../../context/SearchStateContext';
 
 interface HomeSearchBarProps {
   query: string;
@@ -15,6 +17,9 @@ interface HomeSearchBarProps {
   onContentFilterChange: (filter: 'all' | 'movie' | 'series') => void;
   viewMode: 'card' | 'list';
   onViewModeChange: (mode: 'card' | 'list') => void;
+  connectedTrackers?: TrackerAccountStatus[];
+  trackerFilter?: TrackerFilterValue;
+  onTrackerFilterChange?: (filter: TrackerFilterValue) => void;
 }
 
 export function HomeSearchBar({
@@ -28,6 +33,9 @@ export function HomeSearchBar({
   onContentFilterChange,
   viewMode,
   onViewModeChange,
+  connectedTrackers = [],
+  trackerFilter = 'none',
+  onTrackerFilterChange,
 }: Readonly<HomeSearchBarProps>) {
   const { t } = useI18n();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -188,6 +196,45 @@ export function HomeSearchBar({
           </Button>
         </div>
       </div>
+
+      {connectedTrackers.length > 0 && onTrackerFilterChange && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => onTrackerFilterChange('none')}
+            className={`gap-1.5 rounded-full ${
+              trackerFilter === 'none'
+                ? 'bg-white text-slate-900 hover:bg-white/90 font-medium'
+                : 'bg-white/5 text-white/80 border border-white/10 hover:bg-white/10'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            {t('home.discoverySource')}
+          </Button>
+
+          {connectedTrackers.map((tracker) => (
+            <Button
+              key={tracker.provider}
+              type="button"
+              size="sm"
+              onClick={() =>
+                onTrackerFilterChange(
+                  trackerFilter === tracker.provider ? 'none' : tracker.provider,
+                )
+              }
+              className={`gap-1.5 rounded-full ${
+                trackerFilter === tracker.provider
+                  ? 'bg-pink-600 text-white hover:bg-pink-700 font-medium'
+                  : 'bg-white/5 text-white/80 border border-white/10 hover:bg-white/10'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              {t('home.trackerWatchlistTitle', { provider: tracker.name })}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

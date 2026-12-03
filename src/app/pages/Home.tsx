@@ -1,9 +1,21 @@
-import { useEffect, useMemo, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useCallback, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { useSearchState } from '../context/SearchStateContext';
 import { useI18n } from '../i18n/LanguageProvider';
 import { getMovieGenres, getPopularMoviesPage, searchMoviesPage } from '../services/movieService';
 import { getPopularSeriesPage, getSeriesGenres, searchSeriesPage } from '../services/seriesService';
 import { searchMultiPage } from '../services/tmdbService';
+import {
+  getTrackerStatuses,
+  getTrackerWatched,
+  getTrackerWatchlist,
+} from '../services/trackerService';
+import type {
+  TrackerAccountStatus,
+  TrackerWatchedMap,
+  TrackerWatchlistItem,
+} from '../../../common/trackers';
+import { Button } from '../components/ui/button';
 import { HomeSearchBar } from '../components/home/HomeSearchBar';
 import { HomeFiltersModal } from '../components/home/HomeFiltersModal';
 import { MediaCarouselSection } from '../components/home/MediaCarouselSection';
@@ -26,6 +38,7 @@ export function Home() {
     activeSearchQuery,
     popularCacheKey,
     contentFilter,
+    trackerFilter,
     viewMode,
     genreFilter,
     languageFilter,
@@ -55,6 +68,54 @@ export function Home() {
 
   const lastScrollYRef = useRef(homeScrollY);
   const hasRestoredPageScrollRef = useRef(false);
+
+  const [connectedTrackers, setConnectedTrackers] = useState<TrackerAccountStatus[]>([]);
+  const [trackerWatchlist, setTrackerWatchlist] = useState<TrackerWatchlistItem[]>([]);
+  const [isLoadingTrackerWatchlist, setIsLoadingTrackerWatchlist] = useState(false);
+  const [watchedMap, setWatchedMap] = useState<TrackerWatchedMap>({ movies: [], series: [] });
+
+  useEffect(() => {
+    let isMounted = true;
+    Promise.all([
+      getTrackerStatuses().catch(() => []),
+      getTrackerWatched(false).catch(() => ({ movies: [], series: [] })),
+    ]).then(([statuses, watched]) => {
+      if (!isMounted) return;
+      const connected = statuses.filter((s) => s.connected);
+      setConnectedTrackers(connected);
+      setWatchedMap(watched);
+      if (trackerFilter !== 'none' && !connected.some((c) => c.provider === trackerFilter)) {
+        updateSearchState({ trackerFilter: 'none' });
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [trackerFilter, updateSearchState]);
+
+  const loadTrackerWatchlist = useCallback(
+    async (refresh = false) => {
+      if (trackerFilter === 'none') {
+        setTrackerWatchlist([]);
+        return;
+      }
+      setIsLoadingTrackerWatchlist(true);
+      try {
+        const items = await getTrackerWatchlist(trackerFilter, language, refresh);
+        setTrackerWatchlist(items);
+      } catch (error) {
+        console.error('Error loading tracker watchlist:', error);
+        setTrackerWatchlist([]);
+      } finally {
+        setIsLoadingTrackerWatchlist(false);
+      }
+    },
+    [trackerFilter, language],
+  );
+
+  useEffect(() => {
+    void loadTrackerWatchlist(false);
+  }, [loadTrackerWatchlist]);
 
   // Track window vertical scroll position and persist it when leaving Home
   useEffect(() => {
@@ -332,20 +393,107 @@ export function Home() {
   };
 
   const shouldShowSearchResults = Boolean(hasActiveSearch || isSearching);
+  const isTrackerViewActive = trackerFilter !== 'none';
+
+  const watchedMovieSet = useMemo(() => new Set(watchedMap.movies), [watchedMap.movies]);
+  const watchedSeriesSet = useMemo(() => new Set(watchedMap.series), [watchedMap.series]);
+
+  const trackerGridItems: GridMediaItem[] = useMemo(() => {
+    const normalizedQuery = stableSearchQuery.toLowerCase();
+    return trackerWatchlist
+      .filter((item) => {
+        if (contentFilter !== 'all' && item.type !== contentFilter) return false;
+        if (normalizedQuery && !item.title.toLowerCase().includes(normalizedQuery)) return false;
+        if (genreFilter !== 'all' && item.genre !== genreFilter) return false;
+        if (languageFilter !== 'all' && item.language && item.language !== languageFilter) return false;
+        if (yearStart && item.year > 0 && item.year < yearStart) return false;
+        if (yearEnd && item.year > 0 && item.year > yearEnd) return false;
+        if (ratingThreshold > 0 && item.rating < ratingThreshold) return false;
+        return true;
+      })
+      .map((item) => ({
+        type: item.type,
+        data: {
+          id: item.tmdbId,
+          title: item.title,
+          year: item.year,
+          rating: item.rating,
+          genre: item.genre,
+          poster: item.poster,
+          isWatched:
+            item.type === 'movie'
+              ? watchedMovieSet.has(item.tmdbId)
+              : watchedSeriesSet.has(item.tmdbId),
+        },
+      }));
+  }, [
+    trackerWatchlist,
+    contentFilter,
+    stableSearchQuery,
+    genreFilter,
+    languageFilter,
+    yearStart,
+    yearEnd,
+    ratingThreshold,
+    watchedMovieSet,
+    watchedSeriesSet,
+  ]);
+
+  const activeTrackerName = useMemo(
+    () => connectedTrackers.find((t) => t.provider === trackerFilter)?.name || trackerFilter,
+    [connectedTrackers, trackerFilter],
+  );
+
+  const decoratedMovies = useMemo(
+    () =>
+      recommendedMovies.map((m) => ({
+        ...m,
+        isWatched: watchedMovieSet.has(m.id),
+      })),
+    [recommendedMovies, watchedMovieSet],
+  );
+
+  const decoratedSeries = useMemo(
+    () =>
+      recommendedSeries.map((s) => ({
+        ...s,
+        isWatched: watchedSeriesSet.has(s.id),
+      })),
+    [recommendedSeries, watchedSeriesSet],
+  );
 
   // Search Results formatters
   const gridItems: GridMediaItem[] = useMemo(() => {
     if (contentFilter === 'all') {
       return searchMultiItems.map((item) => ({
         type: item.type,
-        data: item.data,
+        data: {
+          ...item.data,
+          isWatched:
+            item.type === 'movie'
+              ? watchedMovieSet.has(item.data.id)
+              : watchedSeriesSet.has(item.data.id),
+        },
       }));
     }
     if (contentFilter === 'movie') {
-      return searchMovies.map((m) => ({ type: 'movie' as const, data: m }));
+      return searchMovies.map((m) => ({
+        type: 'movie' as const,
+        data: { ...m, isWatched: watchedMovieSet.has(m.id) },
+      }));
     }
-    return searchSeries.map((s) => ({ type: 'series' as const, data: s }));
-  }, [contentFilter, searchMultiItems, searchMovies, searchSeries]);
+    return searchSeries.map((s) => ({
+      type: 'series' as const,
+      data: { ...s, isWatched: watchedSeriesSet.has(s.id) },
+    }));
+  }, [
+    contentFilter,
+    searchMultiItems,
+    searchMovies,
+    searchSeries,
+    watchedMovieSet,
+    watchedSeriesSet,
+  ]);
 
   // Infinite scroll trigger for carousels
   const handleCarouselScroll = (type: 'movie' | 'series', container: HTMLDivElement) => {
@@ -373,6 +521,9 @@ export function Home() {
         onContentFilterChange={(filter) => updateSearchState({ contentFilter: filter })}
         viewMode={viewMode}
         onViewModeChange={(mode) => updateSearchState({ viewMode: mode })}
+        connectedTrackers={connectedTrackers}
+        trackerFilter={trackerFilter}
+        onTrackerFilterChange={(filter) => updateSearchState({ trackerFilter: filter })}
       />
 
       {/* Filter Modal / Panel */}
@@ -395,8 +546,41 @@ export function Home() {
         onResetFilters={resetFilters}
       />
 
-      {/* Search Results Grid */}
-      {shouldShowSearchResults ? (
+      {/* Tracker Watchlist View OR Search Results OR Popular Discovery */}
+      {isTrackerViewActive ? (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-2xl font-semibold text-white">
+              {t('home.trackerWatchlistTitle', { provider: activeTrackerName })}
+              {!isLoadingTrackerWatchlist && (
+                <span className="ml-2 text-sm font-normal text-white/50">
+                  ({trackerGridItems.length})
+                </span>
+              )}
+            </h3>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void loadTrackerWatchlist(true)}
+              disabled={isLoadingTrackerWatchlist}
+              className="border-white/15 bg-white/5 text-white hover:bg-white/10 gap-2"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isLoadingTrackerWatchlist ? 'animate-spin' : ''}`}
+              />
+              {t('common.refresh') || 'Actualiser'}
+            </Button>
+          </div>
+          <MediaGridSection
+            items={trackerGridItems}
+            viewMode={viewMode}
+            isLoading={isLoadingTrackerWatchlist}
+            showTypeBadge={contentFilter === 'all'}
+            emptyMessage={t('home.noTrackerWatchlist')}
+          />
+        </div>
+      ) : shouldShowSearchResults ? (
         <MediaGridSection
           items={gridItems}
           viewMode={viewMode}
@@ -410,7 +594,7 @@ export function Home() {
           {showMovies && (
             <MediaCarouselSection
               title={t('home.popularMovies')}
-              items={recommendedMovies}
+              items={decoratedMovies}
               type="movie"
               viewMode={viewMode}
               isLoading={isLoadingInitial}
@@ -424,7 +608,7 @@ export function Home() {
           {showSeries && (
             <MediaCarouselSection
               title={t('home.popularSeries')}
-              items={recommendedSeries}
+              items={decoratedSeries}
               type="series"
               viewMode={viewMode}
               isLoading={isLoadingInitial}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Heart, Star, Tv } from 'lucide-react';
+import { Calendar, Eye, Heart, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
@@ -13,6 +13,7 @@ export interface MediaCardData {
   rating: number;
   genre: string;
   poster: string;
+  isWatched?: boolean;
 }
 
 interface MediaCardProps {
@@ -75,6 +76,13 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
             alt={item.title}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
           />
+
+          {item.isWatched && (
+            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[11px] font-medium backdrop-blur-md shadow-md z-10">
+              <Eye className="w-3 h-3" />
+              Vu
+            </span>
+          )}
 
           {/* Quick Wishlist Hover Action */}
           <button

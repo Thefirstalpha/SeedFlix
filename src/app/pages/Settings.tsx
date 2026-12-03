@@ -35,9 +35,10 @@ import { SettingFtp } from '../components/settings/SettingFtp';
 import { SettingLogs } from '../components/settings/SettingLogs';
 import { updateLanguage, updateSpoilerMode } from '../services/settingService';
 import { SettingPullAuto } from '../components/settings/SettingPullAuto';
+import { SettingTrackerSync } from '../components/settings/SettingTrackerSync';
 
 
-const SETTINGS_TABS = ['general', 'notifications', 'global', 'transmission', 'indexer', 'ftp', 'users', 'database', 'logs', 'factory'] as const;
+const SETTINGS_TABS = ['general', 'notifications', 'global', 'transmission', 'indexer', 'ftp', 'trackers', 'users', 'database', 'logs', 'factory'] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function parseSupportedLanguage(input: unknown): SupportedLanguage {
@@ -226,6 +227,12 @@ export function Settings() {
             >
               {t('settings.tabs.storage')}
             </TabsTrigger>
+            <TabsTrigger
+              value="trackers"
+              className="flex-none text-white data-[state=active]:bg-pink-600 data-[state=active]:text-white"
+            >
+              {t('settings.tabs.trackers')}
+            </TabsTrigger>
             {user?.username === 'admin' && (
               <>
                 <TabsTrigger
@@ -331,6 +338,9 @@ export function Settings() {
         </TabsContent>
         <TabsContent value="ftp">
           <SettingFtp></SettingFtp>
+        </TabsContent>
+        <TabsContent value="trackers">
+          <SettingTrackerSync></SettingTrackerSync>
         </TabsContent>
 
         {user?.username === 'admin' && (
