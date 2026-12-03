@@ -10,6 +10,7 @@ export interface TrailersSectionProps {
   trailers: TmdbVideo[];
   mediaTitle: string;
   type?: 'movie' | 'series';
+  compact?: boolean;
 }
 
 function getTrailerLanguageLabel(
@@ -35,6 +36,7 @@ export function TrailersSection({
   trailers,
   mediaTitle,
   type = 'movie',
+  compact = false,
 }: Readonly<TrailersSectionProps>) {
   const { t } = useI18n();
   const [selectedTrailer, setSelectedTrailer] = useState<TmdbVideo | null>(null);
@@ -72,7 +74,45 @@ export function TrailersSection({
 
   return (
     <>
-      <Card className="bg-white/5 border-white/10 w-full overflow-hidden">
+      {compact ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {trailers.map((trailer) => {
+            const { label: langLabel, isFr, isEn } = getTrailerLanguageLabel(
+              trailer,
+              langFrLabel,
+              langEnLabel,
+            );
+
+            return (
+              <button
+                key={trailer.id || trailer.key}
+                type="button"
+                onClick={() => handleOpenTrailer(trailer)}
+                className={`group inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/8 border border-white/15 text-xs sm:text-sm text-white/90 hover:text-white transition-all cursor-pointer ${colorClasses.cardHover}`}
+              >
+                <span
+                  className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center transition-colors ${colorClasses.playBg}`}
+                >
+                  <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                </span>
+                <span className="font-medium truncate max-w-[180px] sm:max-w-[240px]">
+                  {trailer.name || sectionTitle}
+                </span>
+                <Badge
+                  variant="outline"
+                  className={`shrink-0 text-[10px] px-1.5 py-0 font-semibold ${getTrailerBadgeClass(
+                    isFr,
+                    isEn,
+                  )}`}
+                >
+                  {langLabel}
+                </Badge>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <Card className="bg-white/5 border-white/10 w-full overflow-hidden">
         <CardContent className="p-4 sm:p-6">
           <div className="flex items-center gap-3 mb-4 min-w-0">
             <Film className={`w-5 h-5 shrink-0 ${colorClasses.icon}`} />
@@ -124,6 +164,7 @@ export function TrailersSection({
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-[min(56rem,calc(100vw-2rem))] max-h-[90dvh] grid-cols-[minmax(0,1fr)] p-0 gap-0 overflow-hidden bg-slate-950 border-white/10 text-white shadow-2xl">
