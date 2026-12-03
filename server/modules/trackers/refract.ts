@@ -8,6 +8,7 @@ import type {
   TrackerRawWatchlistEntry,
   TrackerTokenResult,
 } from './types';
+import { asString } from './types';
 
 const REFRACT_BASE = 'https://getrefract.app';
 const REFRACT_API_BASE = `${REFRACT_BASE}/v1`;
@@ -96,10 +97,11 @@ export const refractProvider: TrackerProvider = {
     const data = (await response.json()) as Record<string, unknown>;
     return {
       provider: 'refract',
-      deviceCode: String(data.device_code || ''),
-      userCode: String(data.user_code || ''),
-      verificationUrl: String(
-        data.verification_uri || data.verification_url || `${REFRACT_BASE}/device`,
+      deviceCode: asString(data.device_code),
+      userCode: asString(data.user_code),
+      verificationUrl: asString(
+        data.verification_uri || data.verification_url,
+        `${REFRACT_BASE}/device`,
       ),
       expiresIn: Number(data.expires_in || 600),
       interval: Number(data.interval || 5),
@@ -129,13 +131,13 @@ export const refractProvider: TrackerProvider = {
     if (response.ok && data.access_token) {
       return {
         status: 'authorized',
-        accessToken: String(data.access_token),
-        refreshToken: data.refresh_token ? String(data.refresh_token) : undefined,
+        accessToken: asString(data.access_token),
+        refreshToken: data.refresh_token ? asString(data.refresh_token) : undefined,
         expiresIn: Number(data.expires_in || 3600),
       };
     }
 
-    const err = String(data.error || '');
+    const err = asString(data.error);
     if (err === 'slow_down') return { status: 'slow_down' };
     if (err === 'expired_token') return { status: 'expired' };
     if (err === 'access_denied') return { status: 'denied' };
@@ -168,8 +170,8 @@ export const refractProvider: TrackerProvider = {
     if (!data.access_token) return null;
     return {
       status: 'authorized',
-      accessToken: String(data.access_token),
-      refreshToken: data.refresh_token ? String(data.refresh_token) : refreshToken,
+      accessToken: asString(data.access_token),
+      refreshToken: data.refresh_token ? asString(data.refresh_token) : refreshToken,
       expiresIn: Number(data.expires_in || 3600),
     };
   },

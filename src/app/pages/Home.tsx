@@ -76,7 +76,7 @@ export function Home() {
 
   useEffect(() => {
     let isMounted = true;
-    Promise.all([
+    void Promise.all([
       getTrackerStatuses().catch(() => []),
       getTrackerWatched(false).catch(() => ({ movies: [], series: [] })),
     ]).then(([statuses, watched]) => {
@@ -547,7 +547,7 @@ export function Home() {
       />
 
       {/* Tracker Watchlist View OR Search Results OR Popular Discovery */}
-      {isTrackerViewActive ? (
+      {isTrackerViewActive && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-2xl font-semibold text-white">
@@ -580,7 +580,9 @@ export function Home() {
             emptyMessage={t('home.noTrackerWatchlist')}
           />
         </div>
-      ) : shouldShowSearchResults ? (
+      )}
+
+      {!isTrackerViewActive && shouldShowSearchResults && (
         <MediaGridSection
           items={gridItems}
           viewMode={viewMode}
@@ -588,7 +590,9 @@ export function Home() {
           showTypeBadge={contentFilter === 'all'}
           emptyMessage={t('home.noResults')}
         />
-      ) : (
+      )}
+
+      {!isTrackerViewActive && !shouldShowSearchResults && (
         /* Popular Discovery Carousels */
         <div className="space-y-10">
           {showMovies && (

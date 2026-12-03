@@ -6,6 +6,7 @@ import type {
   TrackerRawWatchlistEntry,
   TrackerTokenResult,
 } from './types';
+import { asString } from './types';
 
 const BETASERIES_API_BASE = 'https://api.betaseries.com';
 
@@ -43,6 +44,42 @@ interface BetaSeriesShow {
   };
 }
 
+function parseBetaSeriesWatchlistMovies(
+  movies: BetaSeriesMovie[] | undefined,
+): TrackerRawWatchlistEntry[] {
+  const entries: TrackerRawWatchlistEntry[] = [];
+  for (const movie of movies || []) {
+    const tmdbId = Number(movie.themoviedb_id);
+    if (!Number.isFinite(tmdbId) || tmdbId <= 0) continue;
+    if (movie.user?.status !== undefined && movie.user.status !== 0) continue;
+    entries.push({
+      tmdbId,
+      type: 'movie',
+      title: movie.title || 'Unknown',
+      year: movie.production_year,
+    });
+  }
+  return entries;
+}
+
+function parseBetaSeriesWatchlistShows(
+  shows: BetaSeriesShow[] | undefined,
+): TrackerRawWatchlistEntry[] {
+  const entries: TrackerRawWatchlistEntry[] = [];
+  for (const show of shows || []) {
+    const tmdbId = Number(show.themoviedb_id);
+    if (!Number.isFinite(tmdbId) || tmdbId <= 0) continue;
+    if (show.user?.archived) continue;
+    entries.push({
+      tmdbId,
+      type: 'series',
+      title: show.title || 'Unknown',
+      year: show.creation ? Number(show.creation) : undefined,
+    });
+  }
+  return entries;
+}
+
 export const betaseriesProvider: TrackerProvider = {
   id: 'betaseries',
   name: 'BetaSeries',
@@ -61,9 +98,9 @@ export const betaseriesProvider: TrackerProvider = {
     const data = (await response.json()) as Record<string, unknown>;
     return {
       provider: 'betaseries',
-      deviceCode: String(data.device_code || ''),
-      userCode: String(data.user_code || ''),
-      verificationUrl: String(data.verification_url || 'https://www.betaseries.com/device'),
+      deviceCode: asString(data.device_code),
+      userCode: asString(data.user_code),
+      verificationUrl: asString(data.verification_url, 'https://www.betaseries.com/device'),
       expiresIn: Number(data.expires_in || 1800),
       interval: Number(data.interval || 5),
     };
@@ -87,7 +124,7 @@ export const betaseriesProvider: TrackerProvider = {
     if (response.ok && data.access_token) {
       return {
         status: 'authorized',
-        accessToken: String(data.access_token),
+        accessToken: asString(data.access_token),
       };
     }
 
@@ -129,33 +166,10 @@ export const betaseriesProvider: TrackerProvider = {
       : {};
     const showsJson = showsRes.ok ? ((await showsRes.json()) as { shows?: BetaSeriesShow[] }) : {};
 
-    const entries: TrackerRawWatchlistEntry[] = [];
-
-    for (const movie of moviesJson.movies || []) {
-      const tmdbId = Number(movie.themoviedb_id);
-      if (!Number.isFinite(tmdbId) || tmdbId <= 0) continue;
-      if (movie.user?.status !== undefined && movie.user.status !== 0) continue;
-      entries.push({
-        tmdbId,
-        type: 'movie',
-        title: movie.title || 'Unknown',
-        year: movie.production_year,
-      });
-    }
-
-    for (const show of showsJson.shows || []) {
-      const tmdbId = Number(show.themoviedb_id);
-      if (!Number.isFinite(tmdbId) || tmdbId <= 0) continue;
-      if (show.user?.archived) continue;
-      entries.push({
-        tmdbId,
-        type: 'series',
-        title: show.title || 'Unknown',
-        year: show.creation ? Number(show.creation) : undefined,
-      });
-    }
-
-    return entries;
+    return [
+      ...parseBetaSeriesWatchlistMovies(moviesJson.movies),
+      ...parseBetaSeriesWatchlistShows(showsJson.shows),
+    ];
   },
 
   async fetchWatched(

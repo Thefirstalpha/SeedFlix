@@ -6,6 +6,7 @@ import type {
   TrackerRawWatchlistEntry,
   TrackerTokenResult,
 } from './types';
+import { asString } from './types';
 
 const SIMKL_API_BASE = 'https://api.simkl.com';
 
@@ -79,12 +80,12 @@ export const simklProvider: TrackerProvider = {
     }
 
     const data = (await response.json()) as Record<string, unknown>;
-    const userCode = String(data.user_code || '');
+    const userCode = asString(data.user_code);
     return {
       provider: 'simkl',
       deviceCode: userCode,
       userCode,
-      verificationUrl: String(data.verification_url || 'https://simkl.com/pin'),
+      verificationUrl: asString(data.verification_url, 'https://simkl.com/pin'),
       expiresIn: Number(data.expires_in || 900),
       interval: Number(data.interval || 5),
     };
@@ -106,7 +107,7 @@ export const simklProvider: TrackerProvider = {
     if (data.result === 'OK' && data.access_token) {
       return {
         status: 'authorized',
-        accessToken: String(data.access_token),
+        accessToken: asString(data.access_token),
       };
     }
 

@@ -24,6 +24,7 @@ import {
 } from './store';
 import { traktProvider } from './trakt';
 import type { TrackerCredentials, TrackerProvider, TrackerRawWatchlistEntry } from './types';
+import { asString } from './types';
 
 export const TRACKER_PROVIDERS: Record<TrackerProviderId, TrackerProvider> = {
   trakt: traktProvider,
@@ -236,9 +237,7 @@ async function enrichEntryWithTmdb(
     });
     const details = (await proxyTmdb(req.path, req.query)) as Record<string, unknown>;
     const dateStr =
-      entry.type === 'series'
-        ? String(details.first_air_date || '')
-        : String(details.release_date || '');
+      entry.type === 'series' ? asString(details.first_air_date) : asString(details.release_date);
     const year = dateStr ? new Date(dateStr).getFullYear() : entry.year || 0;
     const genres = Array.isArray(details.genres)
       ? (details.genres as Array<{ name?: string }>)
@@ -248,12 +247,12 @@ async function enrichEntryWithTmdb(
     return {
       tmdbId: entry.tmdbId,
       type: entry.type,
-      title: String(details.title || details.name || entry.title),
+      title: asString(details.title || details.name, entry.title),
       year: Number.isFinite(year) ? year : 0,
       rating: Math.round(Number(details.vote_average || 0) * 10) / 10,
       genre: genres[0]?.name || 'Inconnu',
       poster: posterPath ? `${TMDB_IMAGE_BASE}${posterPath}` : TMDB_FALLBACK_POSTER,
-      plot: String(details.overview || ''),
+      plot: asString(details.overview),
       language:
         typeof details.original_language === 'string' ? details.original_language : undefined,
       releaseDate: dateStr || undefined,
@@ -273,14 +272,14 @@ async function mapWithConcurrency<T, R>(
   const results: R[] = new Array(items.length);
   let index = 0;
 
-  async function worker(): Promise<void> {
-    while (index < items.length) {
-      const currentIndex = index++;
-      results[currentIndex] = await mapper(items[currentIndex]);
-    }
+  async function runNext(): Promise<void> {
+    if (index >= items.length) return;
+    const currentIndex = index++;
+    results[currentIndex] = await mapper(items[currentIndex]);
+    return runNext();
   }
 
-  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => runNext());
   await Promise.all(workers);
   return results;
 }
@@ -336,6 +335,7 @@ export async function importProviderWatchlist(
   let skipped = 0;
   let failed = 0;
 
+  const pendingEntries: TrackerRawWatchlistEntry[] = [];
   for (const entry of rawEntries) {
     if (targetIds && !targetIds.has(entry.tmdbId)) continue;
     const key = `${entry.type}:${entry.tmdbId}`;
@@ -343,22 +343,29 @@ export async function importProviderWatchlist(
       skipped += 1;
       continue;
     }
-
-    try {
-      await addToWishlist(
-        userId,
-        entry.tmdbId,
-        entry.type,
-        undefined,
-        undefined,
-        Boolean(options.autoGrab),
-      );
-      existingKeys.add(key);
-      imported += 1;
-    } catch {
-      failed += 1;
-    }
+    existingKeys.add(key);
+    pendingEntries.push(entry);
   }
+
+  await pendingEntries.reduce<Promise<void>>(
+    (chain, entry) =>
+      chain.then(async () => {
+        try {
+          await addToWishlist(
+            userId,
+            entry.tmdbId,
+            entry.type,
+            undefined,
+            undefined,
+            Boolean(options.autoGrab),
+          );
+          imported += 1;
+        } catch {
+          failed += 1;
+        }
+      }),
+    Promise.resolve(),
+  );
 
   saveTrackerAccount(userId, providerId, { lastSyncedAt: new Date().toISOString() });
   return { imported, skipped, failed };
@@ -381,17 +388,25 @@ export async function syncWatchedHistory(
   const allMovies = new Set<number>();
   const allSeries = new Set<number>();
 
-  for (const providerId of TRACKER_PROVIDER_IDS) {
-    const account = getTrackerAccount(userId, providerId);
-    if (!account.accessToken) continue;
-    try {
-      const { credentials, accessToken } = await getValidAccessToken(userId, providerId);
-      const watched = await TRACKER_PROVIDERS[providerId].fetchWatched(credentials, accessToken);
-      for (const id of watched.movies) allMovies.add(id);
-      for (const id of watched.series) allSeries.add(id);
-    } catch {
-      // Ignore single-provider sync error so other connected trackers still succeed
-    }
+  const connectedProviders = TRACKER_PROVIDER_IDS.filter((providerId) =>
+    Boolean(getTrackerAccount(userId, providerId).accessToken),
+  );
+
+  const watchedResults = await Promise.all(
+    connectedProviders.map(async (providerId) => {
+      try {
+        const { credentials, accessToken } = await getValidAccessToken(userId, providerId);
+        return await TRACKER_PROVIDERS[providerId].fetchWatched(credentials, accessToken);
+      } catch {
+        // Ignore single-provider sync error so other connected trackers still succeed
+        return { movies: [], series: [] };
+      }
+    }),
+  );
+
+  for (const watched of watchedResults) {
+    for (const id of watched.movies) allMovies.add(id);
+    for (const id of watched.series) allSeries.add(id);
   }
 
   return saveCachedWatched(userId, {

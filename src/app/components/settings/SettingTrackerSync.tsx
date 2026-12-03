@@ -70,6 +70,15 @@ const PROVIDERS_META: ProviderMeta[] = [
   },
 ];
 
+function getTrackerBadgeLabel(
+  isConnected: boolean,
+  username: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  if (!isConnected) return t('settings.trackers.disconnectedBadge');
+  return username ? `@${username}` : t('settings.trackers.connected');
+}
+
 export function SettingTrackerSync() {
   const { t } = useI18n();
   const [statuses, setStatuses] = useState<TrackerAccountStatus[]>([]);
@@ -329,11 +338,7 @@ export function SettingTrackerSync() {
                           : 'bg-white/10 text-white/60 border-white/10'
                       }
                     >
-                      {isConnected
-                        ? status?.username
-                          ? `@${status.username}`
-                          : t('settings.trackers.connected')
-                        : t('settings.trackers.disconnectedBadge')}
+                      {getTrackerBadgeLabel(isConnected, status?.username, t)}
                     </Badge>
                   </div>
                   <CardDescription className="text-white/60 text-xs">

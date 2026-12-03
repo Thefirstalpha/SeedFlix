@@ -4,6 +4,12 @@ import type {
   TrackerWatchedMap,
 } from '../../../common/trackers';
 
+export function asString(value: unknown, fallback = ''): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return fallback;
+}
+
 export interface StoredTrackerAccount {
   provider: TrackerProviderId;
   clientId?: string | null;

@@ -6,6 +6,7 @@ import type {
   TrackerRawWatchlistEntry,
   TrackerTokenResult,
 } from './types';
+import { asString } from './types';
 
 const TRAKT_API_BASE = 'https://api.trakt.tv';
 
@@ -40,9 +41,9 @@ export const traktProvider: TrackerProvider = {
     const data = (await response.json()) as Record<string, unknown>;
     return {
       provider: 'trakt',
-      deviceCode: String(data.device_code || ''),
-      userCode: String(data.user_code || ''),
-      verificationUrl: String(data.verification_url || 'https://trakt.tv/activate'),
+      deviceCode: asString(data.device_code),
+      userCode: asString(data.user_code),
+      verificationUrl: asString(data.verification_url, 'https://trakt.tv/activate'),
       expiresIn: Number(data.expires_in || 600),
       interval: Number(data.interval || 5),
     };
@@ -66,8 +67,8 @@ export const traktProvider: TrackerProvider = {
       const data = (await response.json()) as Record<string, unknown>;
       return {
         status: 'authorized',
-        accessToken: String(data.access_token || ''),
-        refreshToken: data.refresh_token ? String(data.refresh_token) : undefined,
+        accessToken: asString(data.access_token),
+        refreshToken: data.refresh_token ? asString(data.refresh_token) : undefined,
         expiresIn: Number(data.expires_in || 7776000),
       };
     }
@@ -101,8 +102,8 @@ export const traktProvider: TrackerProvider = {
     const data = (await response.json()) as Record<string, unknown>;
     return {
       status: 'authorized',
-      accessToken: String(data.access_token || ''),
-      refreshToken: data.refresh_token ? String(data.refresh_token) : refreshToken,
+      accessToken: asString(data.access_token),
+      refreshToken: data.refresh_token ? asString(data.refresh_token) : refreshToken,
       expiresIn: Number(data.expires_in || 7776000),
     };
   },
