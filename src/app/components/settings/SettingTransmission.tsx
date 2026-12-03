@@ -63,7 +63,7 @@ export function SettingTransmission({ setup, onComplete }: Readonly<SettingTrans
 
 
     useEffect(() => {
-        fetch(`/api/transmission/configure`, {
+        void fetch(`/api/transmission/configure`, {
             method: 'GET',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },

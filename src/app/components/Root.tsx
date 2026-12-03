@@ -341,12 +341,12 @@ export function Root() {
   const handleLogout = async () => {
     setIsUserMenuOpen(false);
     await logout();
-    navigate('/login', { replace: true });
+    void navigate('/login', { replace: true });
   };
 
   const handleOpenSettings = () => {
     setIsUserMenuOpen(false);
-    navigate('/settings');
+    void navigate('/settings');
   };
 
   const navProps: NavigationProps = {

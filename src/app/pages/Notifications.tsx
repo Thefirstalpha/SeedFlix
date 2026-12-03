@@ -54,7 +54,7 @@ export default function Notifications() {
 
   useEffect(() => {
     if (!user) {
-      navigate('/login');
+      void navigate('/login');
       return;
     }
 
@@ -141,12 +141,12 @@ export default function Notifications() {
         ? notification.data.type.trim()
         : '';
     if (!tmdbId || !type) {
-      navigate('/wishlist');
+      void navigate('/wishlist');
       return;
     }
 
     const params = new URLSearchParams({ tab: type, target: tmdbId });
-    navigate(`/wishlist?${params.toString()}`);
+    void navigate(`/wishlist?${params.toString()}`);
   };
 
   const handleClearAll = async () => {
@@ -300,7 +300,7 @@ export default function Notifications() {
                   <Button
                     onClick={(event) => {
                       event.stopPropagation();
-                      handleDelete(notif.id);
+                      void handleDelete(notif.id);
                     }}
                     size="sm"
                     variant="ghost"

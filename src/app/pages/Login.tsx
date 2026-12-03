@@ -49,7 +49,7 @@ export function Login() {
         (username === 'admin' && password === 'admin');
 
       if (mustOpenSetup) {
-        navigate('/setup', {
+        void navigate('/setup', {
           replace: true,
           state: {
             from: (location.state as { from?: string } | null)?.from || '/',
@@ -60,7 +60,7 @@ export function Login() {
       }
 
       const nextPath = (location.state as { from?: string } | null)?.from || '/';
-      navigate(nextPath, { replace: true });
+      void navigate(nextPath, { replace: true });
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : t('login.failed'));
     } finally {
