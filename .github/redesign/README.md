@@ -13,13 +13,19 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 - [x] Génération partielle pour **OLED Minimal** (5/8 : Accueil, Détails Film, Détails Série, Téléchargements, Startup).
 
 ### ⏳ Étapes restantes
-- [ ] **Compléter les 4 maquettes manquantes** (après réinitialisation du quota de génération d'images) en réutilisant strictement les *Design Tokens* ci-dessous pour garantir l'uniformité visuelle :
-  - **Cockpit Seedbox (1 écran restant)** : Explorateur FTP.
-  - **OLED Minimal (3 écrans restants)** : Wishlist, Explorateur FTP, Paramètres.
-- [ ] **Validation du thème retenu** (ou d'une approche hybride).
-- [ ] **Implémentation des tokens CSS** dans `src/styles/theme.css` (couleurs, rayons, flous, bordures, typographie).
+- [ ] **Générer les maquettes du 4ᵉ thème retenu : *Vice Sunset* (0/8 écrans)** *(en attente de réinitialisation du quota de génération d'images `gemini-3.1-flash-image`)* — en combinant :
+  - La charte **Vice Sunset** (*Task* / *Fluxo*) : fonds neutres `#181818` / `#1f1f1f` + dégradés `#ff5fa2` → `#ff8a3d` → `#b392ff`.
+  - La mise en page de la **page principale** façon **Cinema Glass**.
+  - Les **mini-graphes en haut** de la page **Téléchargements** façon **OLED Minimal**.
+- [ ] *(Optionnel)* Compléter les maquettes restantes de *Cockpit Seedbox* (1) et *OLED Minimal* (3) si besoin de comparaison.
+- [ ] **Implémentation des tokens CSS** dans `src/styles/theme.css` (couleurs, rayons, bordures, typographie).
 - [ ] **Refactorisation du layout principal** (`Root.tsx`) et mise à jour des pages (`Home`, `MovieDetails`, `SeriesDetails`, `WishList`, `Downloads`, `FtpExplorer`, `Settings`, `InitialSetup`).
 - [ ] **Vérification responsive** (desktop, tablette, mobile) + tests visuels.
+
+### 🎯 Retours & Direction retenue
+- **Page principale (Accueil)** : conserver l'esprit **Cinema Glass** (immersion, cartes aérées).
+- **Téléchargements** : conserver les **petits graphes en haut** de **OLED Minimal** (courbes de débit temps réel `↓ / ↑`).
+- **Direction graphique globale** : basculer sur le thème **Vice Sunset** (issu de [Thefirstalpha/Task](https://github.com/Thefirstalpha/Task) et [Thefirstalpha/fluxo](https://github.com/Thefirstalpha/fluxo)).
 
 ---
 
@@ -117,3 +123,26 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 
 #### 5. Page de startup (Première connexion)
 ![OLED Minimal — Startup](./mockups/oled_setup_1796313843425.jpg)
+
+---
+
+## 🌅 4. Vice Sunset *(Charte Task & Fluxo — Thème retenu, 0/8 écrans)*
+
+Inspiré directement des design tokens de **Fluxo** et **Task** : **fonds neutres** (façon éditeurs de code *Modern*), réservant la couleur aux cadres actifs, textes d'accent, boutons d'action et graphiques.
+
+- **Fond principal (Dark)** : `#181818` (neutre profond, Light : `#f8f8f8`).
+- **Surfaces & Cartes** : `#1f1f1f` (`surface-2` : `#262626`, `surface-3` : `#2e2e2e`, Light : `#ffffff` / `#f3f3f3`).
+- **Bordures** : `1px solid #2b2b2b` (fortes : `#3c3c3c`, Light : `#e5e5e5`).
+- **Textes** : `#e6e6e6` (principal), `#b4b4b4` (secondaire), `#8f8f8f` (discret).
+- **Accents « Vice Sunset » (Dark)** :
+  - Rose `#ff5fa2` · Orange `#ff8a3d` · Violet `#b392ff` · Teal `#2dd4c4` · Or `#ffc24d`
+- **Dégradés signature** :
+  - Sunset : `linear-gradient(100deg, #ffb347 0%, #ff3d8b 52%, #a970ff 100%)`
+  - Action CTA : `linear-gradient(100deg, #ff5fa2 0%, #ff8a3d 100%)` (texte `#1a0b14`)
+- **Rayons** : `6px` (`sm`), `8px` (`base`), `12px` (`lg`).
+- **Structure hybride pour SeedFlix** :
+  - **Accueil** : structure immersive inspirée de *Cinema Glass* sur fond neutre `#181818` avec accents *Vice Sunset*.
+  - **Téléchargements** : mini-graphes temps réel en haut (inspirés d'*OLED Minimal*) avec la palette *Vice Sunset* (`#dd2a80` / `#ff5fa2` pour ↓, `#0e9b8f` / `#2dd4c4` pour ↑).
+
+### Captures d'écran — Vice Sunset
+*En attente de réinitialisation du quota de génération d'images (`429 RESOURCE_EXHAUSTED`).*
