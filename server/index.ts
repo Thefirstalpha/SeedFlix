@@ -16,6 +16,7 @@ import { router as ftpRouter } from './routes/ftp';
 import { router as notificationRouter } from './routes/notification';
 import { router as adminRouter } from './routes/admin';
 import { router as eventsRouter } from './routes/events';
+import { router as trackersRouter } from './routes/trackers';
 import { initDB } from './modules/db';
 import { startDownloadWatcher } from './modules/downloadWatcher';
 import { ErrorCode } from './modules/errors';
@@ -75,6 +76,7 @@ app.use('/api', ftpRouter);
 app.use('/api', notificationRouter);
 app.use('/api', adminRouter);
 app.use('/api', eventsRouter);
+app.use('/api', trackersRouter);
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof ErrorCode) {

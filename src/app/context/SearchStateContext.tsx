@@ -2,6 +2,9 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, t
 import type { Movie } from '../types/movie';
 import type { Series } from '../types/series';
 import type { MultiSearchResultItem } from '../services/tmdbService';
+import type { TrackerProviderId } from '../../../common/trackers';
+
+export type TrackerFilterValue = 'none' | TrackerProviderId;
 
 interface SearchState {
   query: string;
@@ -9,6 +12,7 @@ interface SearchState {
   activeSearchQuery: string;
   popularCacheKey: string;
   contentFilter: 'all' | 'movie' | 'series';
+  trackerFilter: TrackerFilterValue;
   viewMode: 'card' | 'list';
   genreFilter: string;
   languageFilter: string;
@@ -61,6 +65,7 @@ const DEFAULT_SEARCH_STATE: SearchState = {
   activeSearchQuery: '',
   popularCacheKey: '',
   contentFilter: 'all',
+  trackerFilter: 'none',
   viewMode: 'card',
   genreFilter: 'all',
   languageFilter: 'all',
@@ -96,6 +101,7 @@ const DEFAULT_SEARCH_STATE: SearchState = {
 
 interface PersistedSearchPreferences {
   contentFilter: 'all' | 'movie' | 'series';
+  trackerFilter: TrackerFilterValue;
   viewMode: 'card' | 'list';
   genreFilter: string;
   languageFilter: string;
@@ -120,6 +126,7 @@ export function SearchStateProvider({ children }: Readonly<{ children: ReactNode
         setState((prev) => ({
           ...prev,
           ...(parsed.contentFilter ? { contentFilter: parsed.contentFilter } : {}),
+          ...(parsed.trackerFilter ? { trackerFilter: parsed.trackerFilter } : {}),
           ...(parsed.viewMode ? { viewMode: parsed.viewMode } : {}),
           ...(parsed.genreFilter !== undefined ? { genreFilter: parsed.genreFilter } : {}),
           ...(parsed.languageFilter !== undefined ? { languageFilter: parsed.languageFilter } : {}),
@@ -138,6 +145,7 @@ export function SearchStateProvider({ children }: Readonly<{ children: ReactNode
     try {
       const preferences: PersistedSearchPreferences = {
         contentFilter: state.contentFilter,
+        trackerFilter: state.trackerFilter,
         viewMode: state.viewMode,
         genreFilter: state.genreFilter,
         languageFilter: state.languageFilter,
@@ -151,6 +159,7 @@ export function SearchStateProvider({ children }: Readonly<{ children: ReactNode
     }
   }, [
     state.contentFilter,
+    state.trackerFilter,
     state.viewMode,
     state.genreFilter,
     state.languageFilter,

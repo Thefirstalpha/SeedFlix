@@ -39,10 +39,11 @@ RUN apk add --no-cache ffmpeg \
 
 # Data directory is owned by node so the app can write runtime files.
 # All code files are owned by root (read-only for the running process).
-RUN mkdir -p /app/server/modules /app/server/routes /app/server/types /app/common /app/data \
+RUN mkdir -p /app/server/modules /app/server/modules/trackers /app/server/routes /app/server/types /app/common /app/data \
 	&& chown node:node /app/data
 COPY --chown=root:root --chmod=444 server/* ./server/
 COPY --chown=root:root --chmod=444 server/modules/* ./server/modules/
+COPY --chown=root:root --chmod=444 server/modules/trackers/* ./server/modules/trackers/
 COPY --chown=root:root --chmod=444 server/routes/* ./server/routes/
 COPY --chown=root:root --chmod=444 server/types/* ./server/types/
 COPY --chown=root:root --chmod=444 common/* ./common/
