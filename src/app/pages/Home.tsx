@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useCallback } from 'react';
+import { useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchState } from '../context/SearchStateContext';
 import { Translator, useI18n } from '../i18n/LanguageProvider';
 import { getMovieGenres, getPopularMoviesPage, searchMoviesPage } from '../services/movieService';
@@ -146,7 +146,42 @@ export function Home() {
     isLoadingMoreMovies,
     isLoadingMoreSeries,
     isSearching,
+    homeScrollY,
+    movieCarouselScrollLeft,
+    seriesCarouselScrollLeft,
   } = state;
+
+  const lastScrollYRef = useRef(homeScrollY);
+  const hasRestoredPageScrollRef = useRef(false);
+
+  // Track window vertical scroll position and persist it when leaving Home
+  useEffect(() => {
+    const handleWindowScroll = () => {
+      lastScrollYRef.current = window.scrollY;
+    };
+
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleWindowScroll);
+      updateSearchState({ homeScrollY: lastScrollYRef.current });
+    };
+  }, [updateSearchState]);
+
+  // Restore vertical scroll position once content is ready
+  useEffect(() => {
+    if (hasRestoredPageScrollRef.current || isLoadingInitial || isSearching) {
+      return;
+    }
+
+    hasRestoredPageScrollRef.current = true;
+    if (homeScrollY > 0) {
+      const targetY = homeScrollY;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+        lastScrollYRef.current = targetY;
+      });
+    }
+  }, [homeScrollY, isLoadingInitial, isSearching]);
 
   const trimmedQuery = query.trim();
   const hasTypedSearch = trimmedQuery.length > 0;
@@ -286,9 +321,13 @@ export function Home() {
     }
 
     let isMounted = true;
-    updateSearchState({ isLoadingInitial: true });
+    updateSearchState({
+      isLoadingInitial: true,
+      movieCarouselScrollLeft: 0,
+      seriesCarouselScrollLeft: 0,
+    });
 
-    Promise.all([
+    void Promise.all([
       showMovies ? loadMovieRecommendations(1, false) : Promise.resolve(),
       showSeries ? loadSeriesRecommendations(1, false) : Promise.resolve(),
     ]).finally(() => {
@@ -474,6 +513,8 @@ export function Home() {
               viewMode={viewMode}
               isLoading={isLoadingInitial}
               emptyMessage={t('home.noMoviesMatch')}
+              initialScrollLeft={movieCarouselScrollLeft}
+              onScrollPositionChange={(scrollLeft) => updateSearchState({ movieCarouselScrollLeft: scrollLeft })}
               onScrollThreshold={(container) => handleCarouselScroll('movie', container)}
             />
           )}
@@ -486,6 +527,8 @@ export function Home() {
               viewMode={viewMode}
               isLoading={isLoadingInitial}
               emptyMessage={t('home.noSeriesMatch')}
+              initialScrollLeft={seriesCarouselScrollLeft}
+              onScrollPositionChange={(scrollLeft) => updateSearchState({ seriesCarouselScrollLeft: scrollLeft })}
               onScrollThreshold={(container) => handleCarouselScroll('series', container)}
             />
           )}

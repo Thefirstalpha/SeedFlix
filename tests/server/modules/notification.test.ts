@@ -15,7 +15,15 @@ import {
   sendDiscordNotification,
 } from '../../../server/modules/notification';
 import { createUser } from '../../../server/modules/user';
-import webPush from 'web-push';
+import * as webPush from 'web-push';
+
+vi.mock('web-push', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('web-push')>();
+  return {
+    ...actual,
+    sendNotification: vi.fn(actual.sendNotification),
+  };
+});
 
 describe('notification module', () => {
   let userId: number;
@@ -136,7 +144,7 @@ describe('notification module', () => {
       };
       addWebPushSubscription(userId, sub);
 
-      const sendSpy = vi.spyOn(webPush, 'sendNotification').mockRejectedValueOnce({
+      const sendSpy = vi.mocked(webPush.sendNotification).mockRejectedValueOnce({
         statusCode: 410,
         message: 'Gone',
       });

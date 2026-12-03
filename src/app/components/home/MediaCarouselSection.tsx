@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../ui/button';
 import { MediaCard, MediaCardData } from '../MediaCard';
@@ -15,6 +15,8 @@ interface MediaCarouselSectionProps {
   viewMode: 'card' | 'list';
   isLoading?: boolean;
   emptyMessage?: string;
+  initialScrollLeft?: number;
+  onScrollPositionChange?: (scrollLeft: number) => void;
   onScrollThreshold?: (container: HTMLDivElement) => void;
 }
 
@@ -25,9 +27,39 @@ export function MediaCarouselSection({
   viewMode,
   isLoading = false,
   emptyMessage = 'Aucun élément trouvé',
+  initialScrollLeft = 0,
+  onScrollPositionChange,
   onScrollThreshold,
 }: Readonly<MediaCarouselSectionProps>) {
   const carouselRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollLeftRef = useRef(initialScrollLeft);
+  const hasRestoredScrollRef = useRef(false);
+  const onScrollPositionChangeRef = useRef(onScrollPositionChange);
+  onScrollPositionChangeRef.current = onScrollPositionChange;
+
+  useEffect(() => {
+    if (
+      hasRestoredScrollRef.current ||
+      isLoading ||
+      viewMode !== 'card' ||
+      items.length === 0 ||
+      !carouselRef.current
+    ) {
+      return;
+    }
+
+    hasRestoredScrollRef.current = true;
+    if (initialScrollLeft > 0) {
+      carouselRef.current.scrollTo({ left: initialScrollLeft, behavior: 'instant' });
+      lastScrollLeftRef.current = initialScrollLeft;
+    }
+  }, [initialScrollLeft, isLoading, items.length, viewMode]);
+
+  useEffect(() => {
+    return () => {
+      onScrollPositionChangeRef.current?.(lastScrollLeftRef.current);
+    };
+  }, []);
 
   const scrollCarousel = (direction: 'left' | 'right') => {
     if (!carouselRef.current) return;
@@ -104,6 +136,7 @@ export function MediaCarouselSection({
               ref={carouselRef}
               onWheelCapture={handleWheel}
               onScroll={(e) => {
+                lastScrollLeftRef.current = e.currentTarget.scrollLeft;
                 if (onScrollThreshold) {
                   onScrollThreshold(e.currentTarget);
                 }
