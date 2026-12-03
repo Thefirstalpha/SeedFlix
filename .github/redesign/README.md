@@ -9,13 +9,13 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 ### ✅ Étapes réalisées
 - [x] Définition de 3 directions visuelles distinctes (*Cinema Glass*, *Cockpit Seedbox*, *OLED Minimal*).
 - [x] Génération des **8 écrans complets** pour **Cinema Glass**.
-- [x] Génération partielle pour **Cockpit Seedbox** (2/8 : Wishlist & Téléchargements).
-- [x] Génération partielle pour **OLED Minimal** (1/8 : Téléchargements).
+- [x] Génération quasi-complète pour **Cockpit Seedbox** (7/8 : Accueil, Détails Film, Détails Série, Wishlist, Téléchargements, Paramètres, Startup).
+- [x] Génération partielle pour **OLED Minimal** (5/8 : Accueil, Détails Film, Détails Série, Téléchargements, Startup).
 
 ### ⏳ Étapes restantes
-- [ ] **Compléter les maquettes manquantes** (après réinitialisation du quota de génération d'images) en réutilisant strictement les *Design Tokens* ci-dessous pour garantir l'uniformité visuelle :
-  - **Cockpit Seedbox (6 écrans restants)** : Accueil, Détails Film, Détails Série, Explorateur FTP, Paramètres, Startup.
-  - **OLED Minimal (7 écrans restants)** : Accueil, Détails Film, Détails Série, Wishlist, Explorateur FTP, Paramètres, Startup.
+- [ ] **Compléter les 4 maquettes manquantes** (après réinitialisation du quota de génération d'images) en réutilisant strictement les *Design Tokens* ci-dessous pour garantir l'uniformité visuelle :
+  - **Cockpit Seedbox (1 écran restant)** : Explorateur FTP.
+  - **OLED Minimal (3 écrans restants)** : Wishlist, Explorateur FTP, Paramètres.
 - [ ] **Validation du thème retenu** (ou d'une approche hybride).
 - [ ] **Implémentation des tokens CSS** dans `src/styles/theme.css` (couleurs, rayons, flous, bordures, typographie).
 - [ ] **Refactorisation du layout principal** (`Root.tsx`) et mise à jour des pages (`Home`, `MovieDetails`, `SeriesDetails`, `WishList`, `Downloads`, `FtpExplorer`, `Settings`, `InitialSetup`).
@@ -60,7 +60,7 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 
 ---
 
-## 🛠️ 2. Cockpit Seedbox *(Dashboard modulaire type Overseerr / Sonarr — 2/8 écrans)*
+## 🛠️ 2. Cockpit Seedbox *(Dashboard modulaire type Overseerr / Sonarr — 7/8 écrans)*
 
 - **Fond principal** : `#0B0F17` (Slate très sombre).
 - **Navigation** : **Sidebar verticale fixe à gauche** (`width: 240px`, fond `#0F1420`, bordure droite `1px solid #1E293B`), avec pilule de statut temps réel `Auto-Grab: Next scan in X min` en bas.
@@ -70,15 +70,30 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 
 ### Captures d'écran — Cockpit Seedbox
 
-#### Wishlist & Auto-Grab
+#### 1. Page principale (Accueil)
+![Cockpit Seedbox — Page principale](./mockups/cs_home_1796313913612.jpg)
+
+#### 2. Détails d'un film
+![Cockpit Seedbox — Détails Film](./mockups/cs_movie_details_1796313929712.jpg)
+
+#### 3. Détails d'une série
+![Cockpit Seedbox — Détails Série](./mockups/cs_series_details_1796314187490.jpg)
+
+#### 4. Wishlist & Auto-Grab
 ![Cockpit Seedbox — Wishlist](./mockups/mockup_cockpit_seedbox_1796285441799.jpg)
 
-#### Téléchargements (Transmission)
+#### 5. Téléchargements (Transmission)
 ![Cockpit Seedbox — Téléchargements](./mockups/cs_downloads_1796285970826.jpg)
+
+#### 6. Paramètres
+![Cockpit Seedbox — Paramètres](./mockups/cs_settings_1796314218455.jpg)
+
+#### 7. Page de startup (Première connexion)
+![Cockpit Seedbox — Startup](./mockups/cs_setup_1796313791145.jpg)
 
 ---
 
-## 🖤 3. OLED Minimal *(Ultra-épuré, noir pur & haut contraste — 1/8 écran)*
+## 🖤 3. OLED Minimal *(Ultra-épuré, noir pur & haut contraste — 5/8 écrans)*
 
 - **Fond principal** : `#000000` (Noir pur OLED).
 - **Navigation** : En-tête minimaliste plat (`height: 56px`, fond `#000000`, bordure basse `1px solid #1F242D`), onglets avec soulignement actif `2px solid #FFFFFF`, indicateur de débit `↓ / ↑` monospace à droite.
@@ -88,5 +103,17 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 
 ### Captures d'écran — OLED Minimal
 
-#### Téléchargements & Activité
+#### 1. Page principale (Accueil)
+![OLED Minimal — Page principale](./mockups/oled_home_1796314215241.jpg)
+
+#### 2. Détails d'un film
+![OLED Minimal — Détails Film](./mockups/oled_movie_details_1796314283791.jpg)
+
+#### 3. Détails d'une série
+![OLED Minimal — Détails Série](./mockups/oled_series_details_1796314253872.jpg)
+
+#### 4. Téléchargements & Activité
 ![OLED Minimal — Téléchargements](./mockups/mockup_oled_minimal_1796285446785.jpg)
+
+#### 5. Page de startup (Première connexion)
+![OLED Minimal — Startup](./mockups/oled_setup_1796313843425.jpg)
