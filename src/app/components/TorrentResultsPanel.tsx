@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { IndexerMovieResult, IndexerSeriesResult } from '../../../common/indexer';
 import { useI18n } from '../i18n/LanguageProvider';
@@ -113,6 +114,18 @@ export function TorrentResultsPanel({
   const [addingTorrentLink, setAddingTorrentLink] = useState<string | null>(null);
   const [torrentStatus, setTorrentStatus] = useState<string | null>(null);
   const [torrentError, setTorrentError] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const activeFilterCount =
+    (availableReleaseSeasons && filter.season && filter.season !== 'all' ? 1 : 0) +
+    (filter.quality && filter.quality !== 'all' ? 1 : 0) +
+    (filter.language && filter.language !== 'all' ? 1 : 0);
+
+  const accentBorderClass =
+    type === 'movie'
+      ? 'border-purple-500/50 bg-purple-500/10'
+      : 'border-cyan-500/50 bg-cyan-500/10';
+  const accentBadgeClass = type === 'movie' ? 'bg-purple-600' : 'bg-cyan-600';
 
   const handleAddTorrent = async (target: IndexerSeriesResult | IndexerMovieResult) => {
     setTorrentStatus(null);
@@ -139,12 +152,36 @@ export function TorrentResultsPanel({
   return (
     <Card className="bg-white/5 border-white/10 w-full min-w-0 overflow-hidden">
       <CardContent className="p-4 sm:p-6 space-y-4 min-w-0">
-        <div>
-          <h3 className="text-xl font-semibold text-white">{title}</h3>
-          {description ? <p className="text-sm text-white/60 mt-1">{description}</p> : null}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-xl font-semibold text-white">{title}</h3>
+            {description ? <p className="text-sm text-white/60 mt-1">{description}</p> : null}
+          </div>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setFiltersOpen((prev) => !prev)}
+            aria-expanded={filtersOpen}
+            className={`h-9 px-3 border-white/15 bg-white/5 text-white hover:bg-white/10 gap-2 shrink-0 ${
+              filtersOpen || activeFilterCount > 0 ? accentBorderClass : ''
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('home.filters')}</span>
+            {activeFilterCount > 0 && (
+              <span
+                className={`w-5 h-5 rounded-full ${accentBadgeClass} text-[11px] font-medium flex items-center justify-center text-white`}
+              >
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
+        {filtersOpen ? (
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0 pt-1">
           {availableReleaseSeasons ? (
             <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
               <label className="text-sm text-white/70 whitespace-nowrap font-medium shrink-0">
@@ -241,7 +278,8 @@ export function TorrentResultsPanel({
               {filter.sortOrder === 'desc' ? '↓' : '↑'}
             </Button>
           </div>
-        </div>
+          </div>
+        ) : null}
 
         {isReleaseLoading ? <p className="text-sm text-white/60">{labels.searching}</p> : null}
         {releaseError ? <p className="text-sm text-red-300">{releaseError}</p> : null}
