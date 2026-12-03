@@ -276,9 +276,10 @@ describe('Route: /api/trackers', () => {
     expect(tokenRes.status).toBe(200);
     expect(tokenRes.body).toEqual({ ok: true, username: 'florent' });
 
-    mockedProxyTmdb.mockResolvedValueOnce({
+    mockedProxyTmdb.mockResolvedValue({
       id: 95396,
       name: 'Severance',
+      original_name: 'Severance',
       first_air_date: '2022-02-18',
       vote_average: 8.4,
       genres: [{ id: 18, name: 'Drame' }],
@@ -304,6 +305,25 @@ describe('Route: /api/trackers', () => {
       .set('Cookie', cookie);
     expect(watchedRes.status).toBe(200);
     expect(watchedRes.body.movies).toContain(27205);
+
+    const importRes = await request(app)
+      .post('/api/trackers/refract/import')
+      .set('Cookie', cookie)
+      .send({ autoGrab: false });
+    expect(importRes.status).toBe(200);
+    expect(importRes.body).toEqual({ ok: true, imported: 1, skipped: 0, failed: 0 });
+
+    const invalidPoll = await request(app)
+      .post('/api/trackers/refract/auth/poll')
+      .set('Cookie', cookie)
+      .send({});
+    expect(invalidPoll.status).toBe(400);
+
+    const invalidWatched = await request(app)
+      .post('/api/trackers/refract/watched')
+      .set('Cookie', cookie)
+      .send({ tmdbId: 'abc', type: 'movie' });
+    expect(invalidWatched.status).toBe(400);
 
     fetchMock.mockRestore();
   });
