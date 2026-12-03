@@ -369,7 +369,7 @@ export function InitialSetup() {
 
   useEffect(() => {
     if (!isLoading && !hasPendingSetup) {
-      navigate('/', { replace: true });
+      void navigate('/', { replace: true });
       return;
     }
 
@@ -418,7 +418,7 @@ export function InitialSetup() {
   const goToNextVisibleStep = async () => {
     await refresh();
     if (activeStep >= totalSteps - 1) {
-      navigate('/', { replace: true });
+      void navigate('/', { replace: true });
       return;
     }
 

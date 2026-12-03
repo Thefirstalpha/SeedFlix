@@ -71,8 +71,8 @@ export function WishList() {
   const [indexerError, setIndexerError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadWishlist();
-    loadIndexerResults();
+    void loadWishlist();
+    void loadIndexerResults();
   }, []);
 
   useEffect(() => {
@@ -380,13 +380,13 @@ export function WishList() {
                     }
                     onClick={() => {
                       if (!isSelectionMode) {
-                        navigate(`/movie/${movie.tmdb}`);
+                        void navigate(`/movie/${movie.tmdb}`);
                       }
                     }}
                     onKeyDown={(e) => {
                       if (!isSelectionMode && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
-                        navigate(`/movie/${movie.tmdb}`);
+                        void navigate(`/movie/${movie.tmdb}`);
                       }
                     }}
                   >
@@ -504,13 +504,13 @@ export function WishList() {
                     }
                     onClick={() => {
                       if (!isSeriesSelectionMode) {
-                        navigate(`/series/${group.tmdb}`);
+                        void navigate(`/series/${group.tmdb}`);
                       }
                     }}
                     onKeyDown={(e) => {
                       if (!isSeriesSelectionMode && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
-                        navigate(`/series/${group.tmdb}`);
+                        void navigate(`/series/${group.tmdb}`);
                       }
                     }}
                   >

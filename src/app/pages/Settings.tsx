@@ -116,7 +116,7 @@ export function Settings() {
     try {
       await resetSettings();
       await refresh();
-      navigate('/login', { replace: true, state: { reset: true } });
+      void navigate('/login', { replace: true, state: { reset: true } });
     } catch (submitError) {
       setResetError(
         submitError instanceof Error ? submitError.message : t('settings.messages.resetFailed'),

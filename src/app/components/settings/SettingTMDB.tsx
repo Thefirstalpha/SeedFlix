@@ -39,7 +39,7 @@ export function SettingTMDB() {
     };
 
     useEffect(() => {
-        fetch(`/api/tmdb/configure`, {
+        void fetch(`/api/tmdb/configure`, {
             method: 'GET',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },

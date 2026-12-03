@@ -648,12 +648,12 @@ export function Downloads() {
   }, [realtimeStats]);
 
   useEffect(() => {
-    loadDownloads(filter.showAllTorrents);
-    loadStats();
+    void loadDownloads(filter.showAllTorrents);
+    void loadStats();
 
     const interval = setInterval(() => {
-      loadDownloads(filter.showAllTorrents);
-      loadStats();
+      void loadDownloads(filter.showAllTorrents);
+      void loadStats();
     }, 5000);
 
     return () => clearInterval(interval);

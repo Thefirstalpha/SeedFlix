@@ -61,7 +61,7 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
 
 
     useEffect(() => {
-        fetch(`/api/indexer/configure`, {
+        void fetch(`/api/indexer/configure`, {
             method: 'GET',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
