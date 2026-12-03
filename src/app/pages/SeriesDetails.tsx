@@ -352,8 +352,8 @@ export function SeriesDetails() {
     const seriesId = Number(id);
     if (!Number.isFinite(seriesId)) return;
 
-    loadSeriesDetails(seriesId);
-    loadSeriesTrailers(seriesId);
+    void loadSeriesDetails(seriesId);
+    void loadSeriesTrailers(seriesId);
   }, [id, language]);
 
   useEffect(() => {
@@ -361,7 +361,7 @@ export function SeriesDetails() {
       return;
     }
 
-    loadSeasonEpisodes(series.id, selectedSeason);
+    void loadSeasonEpisodes(series.id, selectedSeason);
   }, [series?.id, selectedSeason, language]);
 
   // Recherche additionnelle quand on filtre sur une saison pour attraper les épisodes individuels
@@ -397,12 +397,12 @@ export function SeriesDetails() {
       }
     };
 
-    loadSeasonEpisodeReleases();
+    void loadSeasonEpisodeReleases();
   }, [series, filter.season]);
 
   useEffect(() => {
     if (series) {
-      loadReleases(series.id);
+      void loadReleases(series.id);
     }
   }, [filter.season, series]);
 

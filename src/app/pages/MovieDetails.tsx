@@ -96,8 +96,8 @@ export function MovieDetails() {
     const movieId = Number(id);
     if (!Number.isFinite(movieId)) return;
 
-    loadMovieDetails(movieId);
-    loadMovieTrailers(movieId);
+    void loadMovieDetails(movieId);
+    void loadMovieTrailers(movieId);
   }, [id, language]);
 
   const loadMovieDetails = async (movieId: number) => {
@@ -176,7 +176,7 @@ export function MovieDetails() {
 
   useEffect(() => {
     if (movie) {
-      loadReleases(movie.id);
+      void loadReleases(movie.id);
     }
   }, [filter.season, movie]);
 

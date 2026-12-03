@@ -327,7 +327,7 @@ export function Home() {
       seriesCarouselScrollLeft: 0,
     });
 
-    Promise.all([
+    void Promise.all([
       showMovies ? loadMovieRecommendations(1, false) : Promise.resolve(),
       showSeries ? loadSeriesRecommendations(1, false) : Promise.resolve(),
     ]).finally(() => {
