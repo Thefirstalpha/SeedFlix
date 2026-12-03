@@ -714,7 +714,7 @@ export function SeriesDetails() {
   }
 
   return (
-    <div className="space-y-5 lg:space-y-8 overflow-x-hidden">
+    <div className="space-y-3 sm:space-y-5 lg:space-y-8 overflow-x-hidden">
       {/* Header bar */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Button
