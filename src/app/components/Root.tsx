@@ -368,11 +368,11 @@ export function Root() {
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
       {shouldShowHeader && (
         <header className="border-b border-white/10 backdrop-blur-sm bg-black/20 sticky top-0 z-50">
-          <div className="container mx-auto px-4 py-4">
+          <div className="container mx-auto px-4 py-2.5 sm:py-3.5">
             <div className="flex items-center justify-between">
-              <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity" onClick={() => resetSearchState()}>
-                <img src="/favicon.svg" alt="SeedFlix" className="h-11 w-11 rounded-sm" />
-                <h1 className="text-3xl font-black text-white tracking-tighter">SeedFlix</h1>
+              <Link to="/" className="flex items-center gap-2.5 sm:gap-3 hover:opacity-80 transition-opacity" onClick={() => resetSearchState()}>
+                <img src="/favicon.svg" alt="SeedFlix" className="h-8 w-8 sm:h-10 sm:w-10 rounded-sm" />
+                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tighter">SeedFlix</h1>
               </Link>
 
               <DesktopNav {...navProps} />
@@ -381,7 +381,7 @@ export function Root() {
           </div>
         </header>
       )}
-      <main className="container mx-auto px-4 py-8">
+      <main className="container mx-auto px-4 py-3 sm:py-6 lg:py-8">
         <Outlet />
       </main>
       <footer className="border-t border-white/10 mt-16 py-8">

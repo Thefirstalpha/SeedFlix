@@ -238,7 +238,7 @@ export function MovieDetails() {
   }
 
   return (
-    <div className="space-y-5 lg:space-y-8 overflow-x-hidden">
+    <div className="space-y-3 sm:space-y-5 lg:space-y-8 overflow-x-hidden">
       {/* Back Button and Wishlist */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Button
@@ -377,47 +377,52 @@ export function MovieDetails() {
           )}
 
           {/* Metadata & Rating Row */}
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-sm text-white/75">
-            <Badge className="bg-purple-600/80 text-white border-0">{movie.genre}</Badge>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-sm text-white/75">
+              <Badge className="bg-purple-600/80 text-white border-0">{movie.genre}</Badge>
 
-            <div className="hidden lg:inline-flex items-center gap-1.5 bg-yellow-500/15 px-2.5 py-1 rounded-md border border-yellow-500/25">
-              <Star className="w-4 h-4 fill-yellow-500 text-yellow-500" />
-              <span className="font-bold text-white">{movie.rating}</span>
-              <span className="text-white/50 text-xs">/10</span>
-            </div>
+              <div className="hidden lg:inline-flex items-center gap-1.5 bg-yellow-500/15 px-2.5 py-1 rounded-md border border-yellow-500/25">
+                <Star className="w-4 h-4 fill-yellow-500 text-yellow-500" />
+                <span className="font-bold text-white">{movie.rating}</span>
+                <span className="text-white/50 text-xs">/10</span>
+              </div>
 
-            {!!movie.voteCount && (
-              <span className="text-xs text-white/55">
-                {t('movieDetails.votes', { count: movie.voteCount.toLocaleString() })}
-              </span>
-            )}
+              {!!movie.voteCount && (
+                <span className="text-xs text-white/55">
+                  {t('movieDetails.votes', { count: movie.voteCount.toLocaleString() })}
+                </span>
+              )}
 
-            <div className="hidden lg:inline-flex items-center gap-1.5 text-white/70">
-              <Calendar className="w-4 h-4 text-white/50" />
-              <span>{movie.year}</span>
-            </div>
-            <div className="hidden lg:inline-flex items-center gap-1.5 text-white/70">
-              <Clock className="w-4 h-4 text-white/50" />
-              <span>{movie.duration}</span>
+              <div className="hidden lg:inline-flex items-center gap-1.5 text-white/70">
+                <Calendar className="w-4 h-4 text-white/50" />
+                <span>{movie.year}</span>
+              </div>
+              <div className="hidden lg:inline-flex items-center gap-1.5 text-white/70">
+                <Clock className="w-4 h-4 text-white/50" />
+                <span>{movie.duration}</span>
+              </div>
             </div>
 
             {/* Mobile Inline Director */}
-            <div className="lg:hidden flex flex-wrap items-center gap-1.5 text-xs text-white/70">
-              <span className="text-white/45">•</span>
-              <span className="text-white/55">{t('movieDetails.director')}:</span>
+            <div className="lg:hidden flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs leading-normal">
+              <span className="text-white/55">{t('movieDetails.director')} :</span>
               {movie.directorsList && movie.directorsList.length > 0 ? (
-                movie.directorsList.map((dir) => (
-                  <button
-                    key={dir.id}
-                    type="button"
-                    onClick={() => setSelectedPerson({ id: dir.id, name: dir.name })}
-                    className="text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer font-medium"
-                  >
-                    {dir.name}
-                  </button>
+                movie.directorsList.map((dir, index) => (
+                  <span key={dir.id} className="inline-flex items-baseline">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPerson({ id: dir.id, name: dir.name })}
+                      className="text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer font-medium text-left"
+                    >
+                      {dir.name}
+                    </button>
+                    {index < movie.directorsList!.length - 1 && (
+                      <span className="text-white/50">,</span>
+                    )}
+                  </span>
                 ))
               ) : (
-                <span className="text-white/80">{movie.director}</span>
+                <span className="text-white/85 font-medium">{movie.director}</span>
               )}
             </div>
           </div>
