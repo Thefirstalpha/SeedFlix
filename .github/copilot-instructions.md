@@ -34,3 +34,6 @@
 - Verifier les erreurs TypeScript/lint apres changements importants.
 - Lancer npm run build apres changements structurels significatifs.
 - Eviter les changements hors-sujet.
+
+## Git & GitHub CLI
+- La branche `master` est protegee (PR requise). Pour pousser une feature/fix, creer une branche dediee et ouvrir la Pull Request via `gh` (ou `"C:\Program Files\GitHub CLI\gh.exe"` si `gh` n'est pas dans le `PATH`).
