@@ -34,6 +34,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    outputs:
+      skip: ${{ steps.version.outputs.skip }}
+      next_tag: ${{ steps.version.outputs.next_tag }}
 
     steps:
       - name: Checkout repository
@@ -125,3 +128,12 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+
+  release-dockerhub:
+    name: Build & Push DockerHub Release
+    needs: [auto-release]
+    if: needs.auto-release.outputs.skip != 'true' && needs.auto-release.outputs.next_tag != ''
+    uses: ./.github/workflows/release-dockerhub.yml
+    with:
+      tag: ${{ needs.auto-release.outputs.next_tag }}
+    secrets: inherit
