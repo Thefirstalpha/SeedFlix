@@ -7,24 +7,20 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 ## 📊 Avancement
 
 ### ✅ Étapes réalisées
-- [x] Définition de 4 directions visuelles (*Cinema Glass*, *Cockpit Seedbox*, *OLED Minimal*, *Vice Sunset*).
+- [x] Définition des directions visuelles (*Cinema Glass*, *Cockpit Seedbox*, *Vice Sunset*) et suppression de *OLED Minimal* (seul l'agencement des mini-graphes en haut de la page Téléchargements est conservé).
 - [x] Génération des **8 écrans complets** pour **Cinema Glass** et **Vice Sunset**.
-- [x] Génération quasi-complète pour **Cockpit Seedbox** (7/8) et partielle pour **OLED Minimal** (5/8).
+- [x] Génération de **3 nouvelles propositions visuelles** (*Midnight Indigo*, *Warm Noir*, *Nordic Aurora*) avec aperçu Accueil + mini-graphes Téléchargements.
 
 ### ⏳ Étapes restantes
-- [x] **Générer les 8 maquettes du 4ᵉ thème retenu : *Vice Sunset*** (rendu HTML/CSS haute résolution 1920×1080) combinant :
-  - La charte **Vice Sunset** (*Task* / *Fluxo*) : fonds neutres `#181818` / `#1f1f1f` + dégradés `#ff5fa2` → `#ff8a3d` → `#b392ff`.
-  - La mise en page de la **page principale** façon **Cinema Glass**.
-  - Les **mini-graphes en haut** de la page **Téléchargements** façon *OLED Minimal*.
-- [ ] **Validation finale du thème Vice Sunset** avant implémentation.
+- [ ] **Choix final du thème** (*Vice Sunset*, *Midnight Indigo*, *Warm Noir*, *Nordic Aurora* ou *Cinema Glass*) avant implémentation.
 - [ ] **Implémentation des tokens CSS** dans `src/styles/theme.css` (couleurs, rayons, bordures, typographie).
 - [ ] **Refactorisation du layout principal** (`Root.tsx`) et mise à jour des pages (`Home`, `MovieDetails`, `SeriesDetails`, `WishList`, `Downloads`, `FtpExplorer`, `Settings`, `InitialSetup`).
 - [ ] **Vérification responsive** (desktop, tablette, mobile) + tests visuels.
 
 ### 🎯 Retours & Direction retenue
 - **Page principale (Accueil)** : conserver l'esprit **Cinema Glass** (immersion, cartes aérées).
-- **Téléchargements** : conserver les **petits graphes en haut** de **OLED Minimal** (courbes de débit temps réel `↓ / ↑`).
-- **Direction graphique globale** : basculer sur le thème **Vice Sunset** (issu de [Thefirstalpha/Task](https://github.com/Thefirstalpha/Task) et [Thefirstalpha/fluxo](https://github.com/Thefirstalpha/fluxo)).
+- **Téléchargements** : conserver **l'agencement avec les mini-graphes en haut** (courbes de débit temps réel `↓ / ↑`).
+- **Direction à valider** : *Vice Sunset* ou l'une des 3 nouvelles propositions (*Midnight Indigo*, *Warm Noir*, *Nordic Aurora*).
 
 ---
 
@@ -98,34 +94,7 @@ Ce dossier regroupe les propositions de refonte visuelle de **SeedFlix**, leurs 
 
 ---
 
-## 🖤 3. OLED Minimal *(Ultra-épuré, noir pur & haut contraste — 5/8 écrans)*
-
-- **Fond principal** : `#000000` (Noir pur OLED).
-- **Navigation** : En-tête minimaliste plat (`height: 56px`, fond `#000000`, bordure basse `1px solid #1F242D`), onglets avec soulignement actif `2px solid #FFFFFF`, indicateur de débit `↓ / ↑` monospace à droite.
-- **Surfaces & Cartes** : Fond `#07090D` ou transparent, bordure hairline `1px solid #1F242D`, `border-radius: 8px`, aucune ombre portée.
-- **Couleurs d'accentuation** : Cyan `#22D3EE` (téléchargement actif), Émeraude `#34D399` (seed / Auto-Grab), Blanc `#FFFFFF` sur noir `#000000` pour les boutons primaires.
-- **Typographie** : Chiffres tabulaires (`font-variant-numeric: tabular-nums`) pour débits, tailles, ETA et ratios.
-
-### Captures d'écran — OLED Minimal
-
-#### 1. Page principale (Accueil)
-![OLED Minimal — Page principale](./mockups/oled_home_1796314215241.jpg)
-
-#### 2. Détails d'un film
-![OLED Minimal — Détails Film](./mockups/oled_movie_details_1796314283791.jpg)
-
-#### 3. Détails d'une série
-![OLED Minimal — Détails Série](./mockups/oled_series_details_1796314253872.jpg)
-
-#### 4. Téléchargements & Activité
-![OLED Minimal — Téléchargements](./mockups/mockup_oled_minimal_1796285446785.jpg)
-
-#### 5. Page de startup (Première connexion)
-![OLED Minimal — Startup](./mockups/oled_setup_1796313843425.jpg)
-
----
-
-## 🌅 4. Vice Sunset *(Charte Task & Fluxo — Thème retenu, 8/8 écrans)*
+## 🌅 3. Vice Sunset *(Charte Task & Fluxo — 8/8 écrans)*
 
 Inspiré directement des design tokens de **Fluxo** et **Task** : **fonds neutres** (façon éditeurs de code *Modern*), réservant la couleur aux cadres actifs, textes d'accent, boutons d'action et graphiques.
 
@@ -168,3 +137,30 @@ Inspiré directement des design tokens de **Fluxo** et **Task** : **fonds neutre
 
 #### 8. Page de startup (Première connexion)
 ![Vice Sunset — Startup](./mockups/vs_setup.png)
+
+---
+
+## 🌌 4. Midnight Indigo *(Style Linear / Raycast — Aperçu)*
+
+- **Fond principal** : `#0E1015` · **Surfaces** : `#151821` / `#1C202B` · **Bordures** : `rgba(255,255,255,0.08)`
+- **Accents** : Indigo `#6366F1` · Lavande `#818CF8` · Menthe `#34D399`
+
+![Midnight Indigo — Aperçu](./mockups/theme_midnight_indigo.png)
+
+---
+
+## 🎞️ 5. Warm Noir *(Style Criterion / MUBI — Aperçu)*
+
+- **Fond principal** : `#121110` · **Surfaces** : `#1B1917` / `#24211E` · **Bordures** : `#2E2A26`
+- **Textes** : Crème `#F5F2EB` · **Accents** : Or ambré `#E5A93C` · Terracotta `#E05A47` · Sauge `#4ADE80`
+
+![Warm Noir — Aperçu](./mockups/theme_warm_noir.png)
+
+---
+
+## ❄️ 6. Nordic Aurora *(Style Nord / Boréal — Aperçu)*
+
+- **Fond principal** : `#131720` · **Surfaces** : `#1A202C` / `#222938` · **Bordures** : `#2D3748`
+- **Accents** : Glacier `#38BDF8` · Aurore `#2DD4BF` · Iris `#A78BFA`
+
+![Nordic Aurora — Aperçu](./mockups/theme_nordic_aurora.png)
