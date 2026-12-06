@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { IndexerAvailabilitySummary } from '../../../common/indexer';
 import { useI18n } from '../i18n/LanguageProvider';
 import { AvailabilityPosterBadge } from './AvailabilityBadge';
+import { MediaPoster } from './MediaPoster';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
 import { toast } from 'sonner';
@@ -76,9 +77,10 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
     <Link to={link}>
       <Card className="overflow-hidden bg-white/5 border-white/10 hover:bg-white/10 transition-all hover:scale-105 group cursor-pointer gap-0 relative">
         <div className={`aspect-[2/3] overflow-hidden bg-gradient-to-br ${gradientClass} relative`}>
-          <img
+          <MediaPoster
             src={item.poster}
-            alt={item.title}
+            title={item.title}
+            type={type}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
           />
 

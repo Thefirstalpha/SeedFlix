@@ -5,3 +5,41 @@
 html {
   scrollbar-gutter: stable;
 }
+
+.seedflix-select {
+  color-scheme: dark;
+}
+
+@supports (appearance: base-select) {
+  .seedflix-select,
+  .seedflix-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .seedflix-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .seedflix-select::picker(select) {
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0.75rem;
+    padding: 0.35rem;
+    box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.65);
+  }
+
+  .seedflix-select option {
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.5rem;
+    color: #e2e8f0;
+  }
+
+  .seedflix-select option:hover,
+  .seedflix-select option:checked {
+    background-color: rgba(147, 51, 234, 0.25);
+    color: #ffffff;
+  }
+}

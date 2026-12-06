@@ -1,8 +1,18 @@
 import React, { useRef, useEffect } from 'react';
-import { Bookmark, Compass, LayoutGrid, List, Search, SlidersHorizontal, X } from 'lucide-react';
+import {
+  Bookmark,
+  CheckCircle2,
+  Compass,
+  LayoutGrid,
+  List,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { useI18n } from '../../i18n/LanguageProvider';
+import type { AvailabilityFilterMode } from '../../../../common/indexer';
 import type { TrackerAccountStatus } from '../../../common/trackers';
 import type { TrackerFilterValue } from '../../context/SearchStateContext';
 
@@ -17,6 +27,8 @@ interface HomeSearchBarProps {
   onContentFilterChange: (filter: 'all' | 'movie' | 'series') => void;
   viewMode: 'card' | 'list';
   onViewModeChange: (mode: 'card' | 'list') => void;
+  availabilityFilter?: AvailabilityFilterMode;
+  onAvailabilityChange?: (mode: AvailabilityFilterMode) => void;
   connectedTrackers?: TrackerAccountStatus[];
   trackerFilter?: TrackerFilterValue;
   onTrackerFilterChange?: (filter: TrackerFilterValue) => void;
@@ -33,11 +45,14 @@ export function HomeSearchBar({
   onContentFilterChange,
   viewMode,
   onViewModeChange,
+  availabilityFilter = 'all',
+  onAvailabilityChange,
   connectedTrackers = [],
   trackerFilter = 'none',
   onTrackerFilterChange,
 }: Readonly<HomeSearchBarProps>) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isFr = language === 'fr';
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Global Keyboard shortcuts: Ctrl+K, Cmd+K, or / to focus search; Escape to blur/close
@@ -79,7 +94,7 @@ export function HomeSearchBar({
   }, [filtersOpen, onToggleFilters]);
 
   return (
-    <div className="space-y-4">
+    <search className="block space-y-4">
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-white/40 pointer-events-none" />
@@ -165,6 +180,30 @@ export function HomeSearchBar({
           </Button>
         </div>
 
+        {onAvailabilityChange && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              onAvailabilityChange(
+                availabilityFilter === 'available_only' ? 'all' : 'available_only',
+              )
+            }
+            aria-pressed={availabilityFilter === 'available_only'}
+            className={`h-10 px-3.5 rounded-xl gap-1.5 shrink-0 transition-all ${
+              availabilityFilter === 'available_only'
+                ? 'border-emerald-400/60 bg-emerald-600/25 text-emerald-200 hover:bg-emerald-600/35 shadow-sm'
+                : 'border-white/10 bg-white/5 text-white/80 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">
+              {isFr ? 'Disponibles' : 'Available'}
+            </span>
+          </Button>
+        )}
+
         <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1 shrink-0">
           <Button
             type="button"
@@ -235,7 +274,7 @@ export function HomeSearchBar({
           ))}
         </div>
       )}
-    </div>
+    </search>
   );
 }
 

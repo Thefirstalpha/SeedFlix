@@ -212,6 +212,121 @@ export async function updateDatabaseNamespace(userId: number, namespace: string,
   );
 }
 
+export interface DatabaseTableOverview {
+  name: string;
+  rowCount: number;
+  deletable: boolean;
+  primaryKey: string | null;
+}
+
+export interface DatabaseOverviewResponse {
+  ok: boolean;
+  fileSizeBytes: number;
+  tables: DatabaseTableOverview[];
+}
+
+export interface DatabaseTableBrowseResponse {
+  ok: boolean;
+  table: string;
+  columns: string[];
+  deletable: boolean;
+  primaryKey: string | null;
+  rows: Array<Record<string, unknown>>;
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export async function getDatabaseOverview() {
+  const response = await fetch(`${SETTINGS_BASE}/database/overview`, {
+    credentials: 'include',
+  });
+  return parseJson<DatabaseOverviewResponse>(
+    response,
+    'Impossible de charger la vue d’ensemble de la base de données',
+  );
+}
+
+export async function browseDatabaseTable(
+  table: string,
+  params: { page?: number; limit?: number; q?: string } = {},
+) {
+  const query = new URLSearchParams();
+  if (params.page) query.set('page', String(params.page));
+  if (params.limit) query.set('limit', String(params.limit));
+  if (params.q) query.set('q', params.q);
+
+  const response = await fetch(
+    `${SETTINGS_BASE}/database/tables/${encodeURIComponent(table)}?${query.toString()}`,
+    { credentials: 'include' },
+  );
+  return parseJson<DatabaseTableBrowseResponse>(
+    response,
+    'Impossible de charger la table',
+  );
+}
+
+export async function deleteDatabaseTableRow(table: string, id: string) {
+  const response = await fetch(
+    `${SETTINGS_BASE}/database/tables/${encodeURIComponent(table)}/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+    },
+  );
+  return parseJson<{ ok: boolean; deleted: number }>(
+    response,
+    'Impossible de supprimer la ligne',
+  );
+}
+
+export async function vacuumDatabase() {
+  const response = await fetch(`${SETTINGS_BASE}/database/vacuum`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseJson<{ ok: boolean; fileSizeBytes: number }>(
+    response,
+    'Impossible de compacter la base de données',
+  );
+}
+
+export function getDatabaseExportUrl() {
+  return `${SETTINGS_BASE}/database/export`;
+}
+
+export interface UserDatabaseEntryMeta {
+  namespace: string;
+  updatedAt: string;
+  sizeBytes: number;
+}
+
+export async function listUserDatabaseEntries(userId: number) {
+  const response = await fetch(
+    `${SETTINGS_BASE}/database/user-entries/${encodeURIComponent(userId)}`,
+    { credentials: 'include' },
+  );
+  return parseJson<{ ok: boolean; entries: UserDatabaseEntryMeta[] }>(
+    response,
+    'Impossible de charger les entrées utilisateur',
+  );
+}
+
+export async function deleteDatabaseNamespace(userId: number, namespace: string) {
+  const response = await fetch(
+    `${SETTINGS_BASE}/database/${encodeURIComponent(userId)}/${encodeURIComponent(namespace)}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+    },
+  );
+  return parseJson<{ ok: boolean; deleted: number }>(
+    response,
+    "Impossible de supprimer l'entrée de base de données",
+  );
+}
+
 
 
 

@@ -2,6 +2,7 @@ import { Calendar, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
 import type { IndexerAvailabilitySummary } from '../../../common/indexer';
 import { AvailabilityInlineBadge } from './AvailabilityBadge';
+import { MediaPoster } from './MediaPoster';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
 import { useI18n } from '../i18n/LanguageProvider';
@@ -45,9 +46,11 @@ export function MediaListItem({ item, type, showTypeBadge }: Readonly<MediaListI
           <div
             className={`w-16 sm:w-20 md:w-24 aspect-[2/3] overflow-hidden rounded-lg bg-gradient-to-br ${gradientClass} shrink-0`}
           >
-            <img
+            <MediaPoster
               src={item.poster}
-              alt={item.title}
+              title={item.title}
+              type={type}
+              compact
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
           </div>
