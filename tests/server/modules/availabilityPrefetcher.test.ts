@@ -13,6 +13,7 @@ import {
 import {
   getPrefetchQuotaStatus,
   normalizePrefetchConfig,
+  pickRandomRssPage,
   resetPrefetchQuotaStates,
   runPrefetchTick,
 } from '../../../server/modules/availabilityPrefetcher';
@@ -24,6 +25,7 @@ vi.mock('../../../server/modules/indexer', async (importOriginal) => {
     ...actual,
     searchMovieIndexer: vi.fn().mockResolvedValue([]),
     searchSeriesIndexer: vi.fn().mockResolvedValue([]),
+    prefetchDeepRssPage: vi.fn().mockResolvedValue({ fetched: 100, persisted: 25 }),
   };
 });
 
@@ -133,30 +135,43 @@ describe('availabilityPrefetcher module', () => {
 
     const t0 = new Date('2026-06-15T10:00:00.000Z');
     const processed1 = await runPrefetchTick(t0);
-    expect(processed1).toBe(1);
-    expect(indexerModule.searchMovieIndexer).toHaveBeenCalledWith(user.id, 10, 100, 0);
+    expect(processed1).toBeGreaterThanOrEqual(1);
+    expect(indexerModule.prefetchDeepRssPage).toHaveBeenCalledWith(
+      user.id,
+      'movie',
+      expect.any(Number),
+    );
 
     // Too soon (10s < 30s interval)
     const t10s = new Date('2026-06-15T10:00:10.000Z');
     expect(await runPrefetchTick(t10s)).toBe(0);
 
-    // After 35s: allowed, hits daily limit (2)
-    // Mark 10 as cached so 11 is picked
-    recordAvailabilityFromResults({
-      indexerUrl: url,
-      mediaType: 'movie',
-      tmdbId: 10,
-      results: [],
-      source: 'auto_prefetch',
-    });
+    // After 35s: alternates to 1-by-1 catalog candidate and hits daily limit (2)
     const t35s = new Date('2026-06-15T10:00:35.000Z');
     const processed2 = await runPrefetchTick(t35s);
     expect(processed2).toBe(1);
-    expect(indexerModule.searchMovieIndexer).toHaveBeenCalledWith(user.id, 11, 100, 0);
+    expect(indexerModule.searchMovieIndexer).toHaveBeenCalledWith(user.id, 10, 100, 0);
 
     // Quota reached (2/2): blocked even after 60s
     const t120s = new Date('2026-06-15T10:02:00.000Z');
     expect(await runPrefetchTick(t120s)).toBe(0);
     expect(getPrefetchQuotaStatus(user.settings.indexer, t120s).dailyUsed).toBe(2);
+  });
+
+  it('picks random unvisited RSS pages without repeating until cycle completes', () => {
+    const visited = new Set<number>();
+    const picked = new Set<number>();
+    for (let i = 0; i < 5; i += 1) {
+      const page = pickRandomRssPage(visited, 5);
+      expect(page).toBeGreaterThanOrEqual(1);
+      expect(page).toBeLessThanOrEqual(5);
+      picked.add(page);
+    }
+    expect(picked.size).toBe(5);
+    // Next pick resets and picks from 1..5 again
+    const nextPage = pickRandomRssPage(visited, 5);
+    expect(nextPage).toBeGreaterThanOrEqual(1);
+    expect(nextPage).toBeLessThanOrEqual(5);
+    expect(visited.size).toBe(1);
   });
 });

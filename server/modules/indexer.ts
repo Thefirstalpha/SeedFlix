@@ -444,23 +444,31 @@ export async function searchSeriesIndexer(
   return results;
 }
 
-export async function getLastSeries(userId: number): Promise<IndexerSeriesResult[]> {
+export async function getLastSeries(
+  userId: number,
+  limit = 100,
+  offset = 0,
+): Promise<IndexerSeriesResult[]> {
   const settings = getIndexerSettings(userId);
   if (!settings) {
     throw new ErrorCode('Indexer settings not found');
   }
 
-  const response = await rssTorznab(settings, 'tvsearch');
+  const response = await rssTorznab(settings, 'tvsearch', limit, offset);
   return await parseSeriesIndexerResponse(response);
 }
 
-export async function getLastMovies(userId: number): Promise<IndexerMovieResult[]> {
+export async function getLastMovies(
+  userId: number,
+  limit = 100,
+  offset = 0,
+): Promise<IndexerMovieResult[]> {
   const settings = getIndexerSettings(userId);
   if (!settings) {
     throw new ErrorCode('Indexer settings not found');
   }
 
-  const response = await rssTorznab(settings, 'movie');
+  const response = await rssTorznab(settings, 'movie', limit, offset);
   return await parseMovieIndexerResponse(response);
 }
 
@@ -1282,6 +1290,27 @@ export async function syncRssItemsToAvailabilityCache<
   }
 
   return persistedCount;
+}
+
+export async function prefetchDeepRssPage(
+  userId: number,
+  mediaType: 'movie' | 'series',
+  page: number,
+  limit = 100,
+): Promise<{ fetched: number; persisted: number }> {
+  const settings = getIndexerSettings(userId);
+  if (!settings?.url) {
+    return { fetched: 0, persisted: 0 };
+  }
+
+  const offset = Math.max(1, page) * limit;
+  const items =
+    mediaType === 'movie'
+      ? await getLastMovies(userId, limit, offset)
+      : await getLastSeries(userId, limit, offset);
+
+  const persisted = await syncRssItemsToAvailabilityCache(settings.url, mediaType, items);
+  return { fetched: items.length, persisted };
 }
 
 // Automated job to search wishlist items in the indexer and update their status

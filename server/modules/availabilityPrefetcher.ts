@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { PrefetchQuotaStatus } from '../../common/indexer';
 import type { IndexerSettings } from '../../common/settings';
 import { getUsers } from './auth';
@@ -7,19 +8,31 @@ import {
   pickNextPrefetchCandidate,
 } from './availabilityCache';
 import { emitToAllUsers } from './events';
-import { getIndexerSettings, searchMovieIndexer, searchSeriesIndexer } from './indexer';
+import {
+  getIndexerSettings,
+  prefetchDeepRssPage,
+  searchMovieIndexer,
+  searchSeriesIndexer,
+} from './indexer';
 import { getWishlist } from './wishlist';
 
 const PREFETCH_TICK_MS = 15_000;
 const DEFAULT_INTERVAL_SECONDS = 60;
 const MIN_INTERVAL_SECONDS = 15;
 const DEFAULT_DAILY_LIMIT = 100;
+const DEFAULT_MAX_RSS_PAGE = 10;
 
 interface ScopeQuotaState {
   dayKey: string;
   dailyUsed: number;
   lastRequestAtMs: number;
   lastPrefetchAt: string | null;
+  preferRssDeepScan: boolean;
+  nextRssMediaType: 'movie' | 'series';
+  maxMovieRssPage: number;
+  maxSeriesRssPage: number;
+  visitedMovieRssPages: Set<number>;
+  visitedSeriesRssPages: Set<number>;
 }
 
 const quotaByScope = new Map<string, ScopeQuotaState>();
@@ -39,11 +52,36 @@ function getOrResetQuotaState(scope: string, now: Date = new Date()): ScopeQuota
       dailyUsed: 0,
       lastRequestAtMs: existing?.lastRequestAtMs ?? 0,
       lastPrefetchAt: existing?.lastPrefetchAt ?? null,
+      preferRssDeepScan: existing?.preferRssDeepScan ?? true,
+      nextRssMediaType: existing?.nextRssMediaType ?? 'movie',
+      maxMovieRssPage: existing?.maxMovieRssPage ?? DEFAULT_MAX_RSS_PAGE,
+      maxSeriesRssPage: existing?.maxSeriesRssPage ?? DEFAULT_MAX_RSS_PAGE,
+      visitedMovieRssPages: existing?.visitedMovieRssPages ?? new Set<number>(),
+      visitedSeriesRssPages: existing?.visitedSeriesRssPages ?? new Set<number>(),
     };
     quotaByScope.set(scope, fresh);
     return fresh;
   }
   return existing;
+}
+
+export function pickRandomRssPage(visited: Set<number>, maxPage: number): number {
+  const cappedMax = Math.max(1, maxPage);
+  const available: number[] = [];
+  for (let p = 1; p <= cappedMax; p += 1) {
+    if (!visited.has(p)) {
+      available.push(p);
+    }
+  }
+  if (available.length === 0) {
+    visited.clear();
+    for (let p = 1; p <= cappedMax; p += 1) {
+      available.push(p);
+    }
+  }
+  const chosen = available[randomInt(0, available.length)];
+  visited.add(chosen);
+  return chosen;
 }
 
 export function normalizePrefetchConfig(settings?: IndexerSettings | null) {
@@ -115,10 +153,18 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
       }
 
       const wishlist = await getWishlist(user.id).catch(() => []);
-      const candidate = pickNextPrefetchCandidate(settings.url, wishlist, nowMs);
-      if (!candidate) {
-        continue;
-      }
+      // Priority 1: Wishlist items not yet cached
+      const wishlistCandidate =
+        wishlist.length > 0
+          ? pickNextPrefetchCandidate(settings.url, wishlist, nowMs, { wishlistOnly: true })
+          : null;
+      const catalogCandidate =
+        !wishlistCandidate && !quota.preferRssDeepScan
+          ? pickNextPrefetchCandidate(settings.url, [], nowMs)
+          : null;
+
+      // Decide between wishlist (always first), deep RSS page, or catalog 1-by-1 item
+      const shouldRunDeepRss = !wishlistCandidate && (quota.preferRssDeepScan || !catalogCandidate);
 
       processedScopes.add(scope);
       quota.dailyUsed += 1;
@@ -126,17 +172,45 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
       quota.lastPrefetchAt = now.toISOString();
 
       try {
-        if (candidate.type === 'movie') {
-          await searchMovieIndexer(user.id, candidate.tmdbId, 100, 0);
+        if (shouldRunDeepRss) {
+          const mediaType = quota.nextRssMediaType;
+          quota.nextRssMediaType = mediaType === 'movie' ? 'series' : 'movie';
+          quota.preferRssDeepScan = false;
+
+          const visited =
+            mediaType === 'movie' ? quota.visitedMovieRssPages : quota.visitedSeriesRssPages;
+          const maxPage = mediaType === 'movie' ? quota.maxMovieRssPage : quota.maxSeriesRssPage;
+          const page = pickRandomRssPage(visited, maxPage);
+
+          const res = await prefetchDeepRssPage(user.id, mediaType, page);
+          if (res.fetched === 0 && page > 1) {
+            if (mediaType === 'movie') {
+              quota.maxMovieRssPage = Math.max(1, page - 1);
+            } else {
+              quota.maxSeriesRssPage = Math.max(1, page - 1);
+            }
+          }
+          processedCount += Math.max(1, res.persisted);
         } else {
-          await searchSeriesIndexer(user.id, candidate.tmdbId, 100, 0);
+          const candidate = wishlistCandidate || catalogCandidate;
+          if (!candidate) {
+            // Undo quota consumption if nothing was actually available to run
+            quota.dailyUsed = Math.max(0, quota.dailyUsed - 1);
+            continue;
+          }
+          if (!wishlistCandidate) {
+            quota.preferRssDeepScan = true;
+          }
+          if (candidate.type === 'movie') {
+            await searchMovieIndexer(user.id, candidate.tmdbId, 100, 0);
+          } else {
+            await searchSeriesIndexer(user.id, candidate.tmdbId, 100, 0);
+          }
+          processedCount += 1;
         }
-        processedCount += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.debug(
-          `Prefetch failed for ${candidate.type}:${candidate.tmdbId} (user ${user.username}): ${message}`,
-        );
+        console.debug(`Prefetch tick error (user ${user.username}): ${message}`);
       }
     }
 

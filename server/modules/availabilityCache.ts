@@ -839,6 +839,7 @@ export function pickNextPrefetchCandidate(
   indexerUrl: string | null | undefined,
   wishlistItems: Array<Pick<WishListItem, 'type' | 'tmdb'>> = [],
   nowMs: number = Date.now(),
+  options?: { wishlistOnly?: boolean },
 ): AvailabilityBatchItemQuery | null {
   const scope = computeIndexerScope(indexerUrl);
 
@@ -846,6 +847,10 @@ export function pickNextPrefetchCandidate(
     if (needsCheck(scope, item.type, item.tmdb, nowMs)) {
       return { type: item.type, tmdbId: item.tmdb };
     }
+  }
+
+  if (options?.wishlistOnly) {
+    return null;
   }
 
   const queue = prefetchQueues.get(scope);
