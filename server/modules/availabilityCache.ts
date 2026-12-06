@@ -917,3 +917,50 @@ export function clearAvailabilityCache(indexerUrl?: string | null): number {
   const info = db.prepare('DELETE FROM indexer_availability WHERE indexer_scope = ?').run(scope);
   return Number(info.changes) || 0;
 }
+
+export function hasAvailabilityMetadata(
+  indexerUrl: string | null | undefined,
+  mediaType: 'movie' | 'series',
+  tmdbId: number,
+): boolean {
+  const scope = computeIndexerScope(indexerUrl);
+  const row = db
+    .prepare(
+      `
+      SELECT title
+      FROM indexer_availability
+      WHERE indexer_scope = ? AND media_type = ? AND tmdb_id = ?
+      `,
+    )
+    .get(scope, mediaType, tmdbId) as { title: string | null } | undefined;
+  return Boolean(row?.title);
+}
+
+export function updateAvailabilityTmdbMeta(
+  indexerUrl: string | null | undefined,
+  mediaType: 'movie' | 'series',
+  tmdbId: number,
+  tmdbMeta: AvailabilityTmdbMetadata,
+): void {
+  const scope = computeIndexerScope(indexerUrl);
+  db.prepare(
+    `
+    UPDATE indexer_availability
+    SET title = COALESCE(?, title),
+        poster_path = COALESCE(?, poster_path),
+        release_year = COALESCE(?, release_year),
+        vote_average = COALESCE(?, vote_average),
+        genres_json = COALESCE(?, genres_json)
+    WHERE indexer_scope = ? AND media_type = ? AND tmdb_id = ?
+    `,
+  ).run(
+    tmdbMeta.title ?? null,
+    tmdbMeta.posterPath ?? null,
+    tmdbMeta.releaseYear ?? null,
+    tmdbMeta.voteAverage ?? null,
+    tmdbMeta.genres ? JSON.stringify(tmdbMeta.genres) : null,
+    scope,
+    mediaType,
+    tmdbId,
+  );
+}

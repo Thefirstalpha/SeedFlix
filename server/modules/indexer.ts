@@ -15,6 +15,7 @@ import {
   findTmdbIdByTitleAndYear,
   getAvailabilityEntry,
   getMappedTmdbId,
+  hasAvailabilityMetadata,
   mergeRssAvailabilityResults,
   normalizeImdbId,
   recordAvailabilityFromResults,
@@ -1168,6 +1169,39 @@ async function resolveImdbToTmdb(
   }
 }
 
+export async function fetchTmdbMetadataForAvailability(
+  mediaType: 'movie' | 'series',
+  tmdbId: number,
+): Promise<AvailabilityTmdbMetadata | null> {
+  try {
+    const tmdbType = mediaType === 'movie' ? TmdbType.movie : TmdbType.series;
+    const req = buildDetailsRequest(tmdbType, tmdbId, {});
+    const details = await proxyTmdb(req.path, req.query);
+    if (!details?.id) return null;
+
+    const rawDate = mediaType === 'movie' ? details.release_date : details.first_air_date;
+    const releaseYear = rawDate ? Number(String(rawDate).slice(0, 4)) : null;
+    const genres = Array.isArray(details.genres)
+      ? details.genres
+          .map((g: { name?: string }) => g?.name)
+          .filter((n: unknown): n is string => Boolean(n))
+      : undefined;
+
+    return {
+      title:
+        (mediaType === 'movie'
+          ? details.title || details.original_title
+          : details.name || details.original_name) || null,
+      posterPath: details.poster_path || null,
+      releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
+      voteAverage: typeof details.vote_average === 'number' ? details.vote_average : null,
+      genres,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function syncRssItemsToAvailabilityCache<
   T extends IndexerMovieResult | IndexerSeriesResult,
 >(
@@ -1215,12 +1249,16 @@ export async function syncRssItemsToAvailabilityCache<
   }
 
   for (const [tmdbId, group] of grouped.entries()) {
+    let tmdbMeta = group.tmdbMeta;
+    if (!tmdbMeta && !hasAvailabilityMetadata(indexerUrl, mediaType, tmdbId)) {
+      tmdbMeta = (await fetchTmdbMetadataForAvailability(mediaType, tmdbId)) ?? undefined;
+    }
     mergeRssAvailabilityResults({
       indexerUrl,
       mediaType,
       tmdbId,
       results: group.items,
-      tmdbMeta: group.tmdbMeta,
+      tmdbMeta,
     });
   }
 

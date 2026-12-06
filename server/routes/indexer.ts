@@ -11,6 +11,7 @@ import {
   rejectIndexerResultByGuid,
   rejectAllIndexerResultsByGuids,
   matchesIndexerFilters,
+  fetchTmdbMetadataForAvailability,
 } from '../modules/indexer';
 import {
   clearAvailabilityCache,
@@ -18,6 +19,7 @@ import {
   getAvailabilityEntry,
   getAvailabilityStats,
   queryAvailableCatalog,
+  updateAvailabilityTmdbMeta,
 } from '../modules/availabilityCache';
 import { getPrefetchQuotaStatus } from '../modules/availabilityPrefetcher';
 import {
@@ -174,6 +176,27 @@ router.get('/indexer/availability/catalog', async (req, res) => {
     settings,
     matchesIndexerFilters,
   );
+
+  // Lazy backfill for legacy RSS entries lacking TMDB metadata (e.g. "Série #53179")
+  const itemsMissingMeta = catalog.items.filter(
+    (item) => !item.posterPath && /^(Film|Série) #\d+$/.test(item.title),
+  );
+  if (itemsMissingMeta.length > 0) {
+    await Promise.all(
+      itemsMissingMeta.map(async (item) => {
+        const meta = await fetchTmdbMetadataForAvailability(item.type, item.tmdbId);
+        if (!meta) return;
+        updateAvailabilityTmdbMeta(settings?.url, item.type, item.tmdbId, meta);
+        if (meta.title) item.title = meta.title;
+        if (meta.posterPath !== undefined) item.posterPath = meta.posterPath;
+        if (meta.releaseYear) item.year = meta.releaseYear;
+        if (typeof meta.voteAverage === 'number') {
+          item.rating = Number(meta.voteAverage.toFixed(1));
+        }
+        if (meta.genres) item.genres = meta.genres;
+      }),
+    );
+  }
 
   res.status(200).json({ ok: true, ...catalog });
 });
