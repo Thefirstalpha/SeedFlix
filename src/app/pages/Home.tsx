@@ -721,6 +721,8 @@ export function Home() {
         onContentFilterChange={(filter) => updateSearchState({ contentFilter: filter })}
         viewMode={viewMode}
         onViewModeChange={(mode) => updateSearchState({ viewMode: mode })}
+        availabilityFilter={availabilityFilter}
+        onAvailabilityChange={(mode) => updateSearchState({ availabilityFilter: mode })}
         connectedTrackers={connectedTrackers}
         trackerFilter={trackerFilter}
         onTrackerFilterChange={(filter) => updateSearchState({ trackerFilter: filter })}

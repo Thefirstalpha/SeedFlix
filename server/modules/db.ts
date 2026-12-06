@@ -1,4 +1,4 @@
-import { accessSync, constants, mkdirSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config';
@@ -162,6 +162,29 @@ export function listNamespaces(): { namespace: string }[] {
   return rows.map((row: any) => ({ namespace: row.namespace }));
 }
 
+export function listUserStoreEntries(
+  userId: number,
+): { namespace: string; updatedAt: string; sizeBytes: number }[] {
+  const rows = db
+    .prepare(
+      'SELECT namespace, updated_at, LENGTH(value) AS size_bytes FROM kv_store WHERE user_id = ? ORDER BY namespace ASC',
+    )
+    .all(userId) as Array<{ namespace: string; updated_at: string; size_bytes: number }>;
+
+  return rows.map((row) => ({
+    namespace: row.namespace,
+    updatedAt: row.updated_at,
+    sizeBytes: Number(row.size_bytes) || 0,
+  }));
+}
+
+export function deleteStore(namespace: string, userId: number): number {
+  const info = db
+    .prepare('DELETE FROM kv_store WHERE namespace = ? AND user_id = ?')
+    .run(namespace, userId);
+  return Number(info.changes) || 0;
+}
+
 export function resetDatabase() {
   db.exec('DELETE FROM kv_store');
   db.exec('DELETE FROM auth_sessions');
@@ -174,4 +197,198 @@ export function resetDatabase() {
   );
   const { password } = createUser('admin', 'admin');
   console.info(`Admin user created with password: ${password}`);
+}
+
+export type ManagedTableName =
+  | 'indexer_availability'
+  | 'imdb_tmdb_map'
+  | 'kv_store'
+  | 'notifications'
+  | 'auth_users'
+  | 'auth_sessions';
+
+interface TableSpec {
+  columns: string[];
+  searchColumns: string[];
+  deletable: boolean;
+  primaryKey: string | null;
+  countSql: string;
+  selectSql: string;
+  orderBySql: string;
+  deleteSql: string | null;
+}
+
+const MANAGED_TABLES: Record<ManagedTableName, TableSpec> = {
+  indexer_availability: {
+    columns: [
+      'id',
+      'media_type',
+      'tmdb_id',
+      'title',
+      'release_year',
+      'status',
+      'result_count',
+      'max_seeders',
+      'qualities_json',
+      'languages_json',
+      'source',
+      'last_checked_at',
+    ],
+    searchColumns: ['title', 'CAST(tmdb_id AS TEXT)', 'status', 'media_type', 'source'],
+    deletable: true,
+    primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM indexer_availability',
+    selectSql:
+      'SELECT id, media_type, tmdb_id, title, release_year, status, result_count, max_seeders, qualities_json, languages_json, source, last_checked_at FROM indexer_availability',
+    orderBySql: 'ORDER BY last_checked_at DESC, id DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM indexer_availability WHERE id = ?',
+  },
+  imdb_tmdb_map: {
+    columns: ['imdb_id', 'media_type', 'tmdb_id', 'updated_at'],
+    searchColumns: ['imdb_id', 'media_type', 'CAST(tmdb_id AS TEXT)'],
+    deletable: true,
+    primaryKey: 'imdb_id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM imdb_tmdb_map',
+    selectSql: 'SELECT imdb_id, media_type, tmdb_id, updated_at FROM imdb_tmdb_map',
+    orderBySql: 'ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM imdb_tmdb_map WHERE imdb_id = ?',
+  },
+  kv_store: {
+    columns: ['namespace', 'user_id', 'updated_at'],
+    searchColumns: ['namespace', 'CAST(user_id AS TEXT)'],
+    deletable: false,
+    primaryKey: null,
+    countSql: 'SELECT COUNT(*) AS cnt FROM kv_store',
+    selectSql: 'SELECT namespace, user_id, updated_at FROM kv_store',
+    orderBySql: 'ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+    deleteSql: null,
+  },
+  notifications: {
+    columns: ['id', 'user_id', 'title', 'message', 'type', 'read', 'created_at'],
+    searchColumns: ['title', 'message', 'type'],
+    deletable: true,
+    primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM notifications',
+    selectSql: 'SELECT id, user_id, title, message, type, read, created_at FROM notifications',
+    orderBySql: 'ORDER BY id DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM notifications WHERE id = ?',
+  },
+  auth_users: {
+    columns: ['user_id', 'username', 'updated_at'],
+    searchColumns: ['username', 'CAST(user_id AS TEXT)'],
+    deletable: false,
+    primaryKey: null,
+    countSql: 'SELECT COUNT(*) AS cnt FROM auth_users',
+    selectSql: 'SELECT user_id, username, updated_at FROM auth_users',
+    orderBySql: 'ORDER BY user_id ASC LIMIT ? OFFSET ?',
+    deleteSql: null,
+  },
+  auth_sessions: {
+    columns: ['id', 'user_id', 'created_at'],
+    searchColumns: ['id', 'CAST(user_id AS TEXT)'],
+    deletable: true,
+    primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM auth_sessions',
+    selectSql: 'SELECT id, user_id, created_at FROM auth_sessions',
+    orderBySql: 'ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM auth_sessions WHERE id = ?',
+  },
+};
+
+export function isManagedTableName(name: string): name is ManagedTableName {
+  return Object.hasOwn(MANAGED_TABLES, name);
+}
+
+export function getDatabaseFileSizeBytes(): number {
+  let total = 0;
+  for (const suffix of ['', '-wal', '-shm']) {
+    try {
+      total += statSync(`${config.databasePath}${suffix}`).size;
+    } catch {
+      // File may not exist
+    }
+  }
+  return total;
+}
+
+export function getDatabaseOverview() {
+  const tableNames = Object.keys(MANAGED_TABLES) as ManagedTableName[];
+  const tables = tableNames.map((name) => {
+    const spec = MANAGED_TABLES[name];
+    const row = db.prepare(spec.countSql).get() as { cnt: number };
+    return {
+      name,
+      rowCount: Number(row?.cnt) || 0,
+      deletable: spec.deletable,
+      primaryKey: spec.primaryKey,
+    };
+  });
+
+  return {
+    fileSizeBytes: getDatabaseFileSizeBytes(),
+    tables,
+  };
+}
+
+export function browseDatabaseTable(
+  table: ManagedTableName,
+  options: { page?: number; limit?: number; q?: string } = {},
+) {
+  const spec = MANAGED_TABLES[table];
+  const page = Math.max(1, Number(options.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(options.limit) || 25));
+  const offset = (page - 1) * limit;
+  const search = String(options.q || '').trim();
+
+  let whereSql = '';
+  const params: Array<string | number> = [];
+  if (search && spec.searchColumns.length > 0) {
+    const likePattern = `%${search}%`;
+    const conditions = spec.searchColumns.map((col) => `${col} LIKE ?`).join(' OR ');
+    whereSql = `WHERE (${conditions})`;
+    for (const _col of spec.searchColumns) {
+      params.push(likePattern);
+    }
+  }
+
+  const countQuery = whereSql ? `${spec.countSql} ${whereSql}` : spec.countSql;
+  const countRow = db.prepare(countQuery).get(...params) as { cnt: number };
+  const total = Number(countRow?.cnt) || 0;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  const selectQuery = whereSql
+    ? `${spec.selectSql} ${whereSql} ${spec.orderBySql}`
+    : `${spec.selectSql} ${spec.orderBySql}`;
+  const rows = db.prepare(selectQuery).all(...params, limit, offset);
+
+  return {
+    table,
+    columns: spec.columns,
+    deletable: spec.deletable,
+    primaryKey: spec.primaryKey,
+    rows,
+    page,
+    limit,
+    total,
+    totalPages,
+  };
+}
+
+export function deleteDatabaseRow(table: ManagedTableName, rowId: string): number {
+  const spec = MANAGED_TABLES[table];
+  if (!spec.deletable || !spec.deleteSql) {
+    return 0;
+  }
+  const info = db.prepare(spec.deleteSql).run(rowId);
+  return Number(info.changes) || 0;
+}
+
+export function vacuumDatabase(): { fileSizeBytes: number } {
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  db.exec('VACUUM');
+  return { fileSizeBytes: getDatabaseFileSizeBytes() };
+}
+
+export function checkpointDatabase(): void {
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
 }

@@ -1,6 +1,4 @@
-import { X } from 'lucide-react';
 import type { AvailabilityFilterMode } from '../../../../common/indexer';
-import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { useI18n, Translator } from '../../i18n/LanguageProvider';
 
@@ -47,27 +45,33 @@ export function HomeFiltersModal({
   onMinRatingChange,
   availabilityFilter,
   onAvailabilityChange,
-  activeFilterCount,
-  onResetFilters,
 }: Readonly<HomeFiltersModalProps>) {
   const { t, language } = useI18n();
   const isFr = language === 'fr';
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
+
+  const selectClassName =
+    'seedflix-select h-10 w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 text-sm text-white hover:border-white/30 focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-500/25 transition-colors cursor-pointer';
 
   return (
-    <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-4 animate-in fade-in-50 duration-200">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {/* Genre Filter */}
+    <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/60 backdrop-blur-md border border-white/10 space-y-5 shadow-xl animate-in fade-in-50 duration-200">
+      {/* Row 1: Genre, Language, Minimum Rating */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="space-y-1.5">
-          <label htmlFor="home-filter-genre" className="text-xs font-medium text-white/60">
+          <label
+            htmlFor="home-filter-genre"
+            className="block text-xs font-medium text-white/70"
+          >
             {t('home.genreLabel')}
           </label>
           <select
             id="home-filter-genre"
             value={genreFilter}
             onChange={(e) => onGenreChange(e.target.value)}
-            className="h-10 w-full rounded-md border border-white/20 bg-slate-900 px-3 text-white focus:border-purple-500 focus:outline-none"
+            className={selectClassName}
           >
             <option value="all">{t('home.allGenres')}</option>
             {availableGenres.map((genre) => (
@@ -78,16 +82,18 @@ export function HomeFiltersModal({
           </select>
         </div>
 
-        {/* Language Filter */}
         <div className="space-y-1.5">
-          <label htmlFor="home-filter-language" className="text-xs font-medium text-white/60">
+          <label
+            htmlFor="home-filter-language"
+            className="block text-xs font-medium text-white/70"
+          >
             {t('home.languageLabel')}
           </label>
           <select
             id="home-filter-language"
             value={languageFilter}
             onChange={(e) => onLanguageChange(e.target.value)}
-            className="h-10 w-full rounded-md border border-white/20 bg-slate-900 px-3 text-white focus:border-purple-500 focus:outline-none"
+            className={selectClassName}
           >
             <option value="all">{t('home.allLanguages')}</option>
             {availableLanguages.map((lang) => (
@@ -98,44 +104,18 @@ export function HomeFiltersModal({
           </select>
         </div>
 
-        {/* Year Range Filter */}
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-white/60">{t('home.yearLabel')}</span>
-          <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              min={1900}
-              max={2100}
-              aria-label={t('home.minYear')}
-              placeholder={t('home.minYear')}
-              value={yearFrom}
-              onChange={(e) => onYearFromChange(e.target.value)}
-              className="h-10 bg-slate-900 border-white/20 text-white"
-            />
-            <span className="text-xs text-white/40 shrink-0">{t('home.yearTo')}</span>
-            <Input
-              type="number"
-              min={1900}
-              max={2100}
-              aria-label={t('home.maxYear')}
-              placeholder={t('home.maxYear')}
-              value={yearTo}
-              onChange={(e) => onYearToChange(e.target.value)}
-              className="h-10 bg-slate-900 border-white/20 text-white"
-            />
-          </div>
-        </div>
-
-        {/* Rating Filter */}
-        <div className="space-y-1.5">
-          <label htmlFor="home-filter-rating" className="text-xs font-medium text-white/60">
+          <label
+            htmlFor="home-filter-rating"
+            className="block text-xs font-medium text-white/70"
+          >
             {t('home.ratingLabel')}
           </label>
           <select
             id="home-filter-rating"
             value={minRating}
             onChange={(e) => onMinRatingChange(e.target.value)}
-            className="h-10 w-full rounded-md border border-white/20 bg-slate-900 px-3 text-white focus:border-purple-500 focus:outline-none"
+            className={selectClassName}
           >
             <option value="0">{t('home.allRatings')}</option>
             <option value="6">{t('home.minRating', { value: 6 })}</option>
@@ -144,44 +124,93 @@ export function HomeFiltersModal({
             <option value="9">{t('home.minRating', { value: 9 })}</option>
           </select>
         </div>
-
-        {/* Availability Filter */}
-        <div className="space-y-1.5">
-          <label htmlFor="home-filter-availability" className="text-xs font-medium text-white/60">
-            {isFr ? 'Disponibilité Indexer' : 'Indexer Availability'}
-          </label>
-          <select
-            id="home-filter-availability"
-            value={availabilityFilter}
-            onChange={(e) => onAvailabilityChange(e.target.value as AvailabilityFilterMode)}
-            className="h-10 w-full rounded-md border border-white/20 bg-slate-900 px-3 text-white focus:border-purple-500 focus:outline-none"
-          >
-            <option value="all">{isFr ? 'Tous les médias' : 'All media'}</option>
-            <option value="available_only">
-              {isFr ? 'Disponibles uniquement' : 'Available only'}
-            </option>
-            <option value="hide_unavailable">
-              {isFr ? 'Masquer indisponibles connus' : 'Hide known unavailable'}
-            </option>
-          </select>
-        </div>
       </div>
 
-      {activeFilterCount > 0 && (
-        <div className="flex justify-end pt-2 border-t border-white/10">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={onResetFilters}
-            className="text-white/60 hover:text-white hover:bg-white/10 gap-1.5"
-          >
-            <X className="w-3.5 h-3.5" />
-            {t('home.resetFilters')}
-          </Button>
+      {/* Row 2: Year Range & Indexer Availability Segmented Control */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1 border-t border-white/10">
+        <div className="space-y-2">
+          <span className="block text-xs font-medium text-white/70">
+            {t('home.yearLabel')}
+          </span>
+          <div className="flex items-center gap-2">
+            <Input
+              type="number"
+              min={1900}
+              max={2100}
+              aria-label={t('home.minYear')}
+              placeholder="Min (2010)"
+              value={yearFrom}
+              onChange={(e) => onYearFromChange(e.target.value)}
+              className="h-10 rounded-xl bg-slate-950/75 border-white/15 text-white placeholder:text-white/35"
+            />
+            <span className="text-xs text-white/40 shrink-0">—</span>
+            <Input
+              type="number"
+              min={1900}
+              max={2100}
+              aria-label={t('home.maxYear')}
+              placeholder="Max (2026)"
+              value={yearTo}
+              onChange={(e) => onYearToChange(e.target.value)}
+              className="h-10 rounded-xl bg-slate-950/75 border-white/15 text-white placeholder:text-white/35"
+            />
+          </div>
         </div>
-      )}
+
+        <div className="space-y-2">
+          <span className="block text-xs font-medium text-white/70">
+            {isFr ? 'Disponibilité Indexer' : 'Indexer Availability'}
+          </span>
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/15 bg-slate-950/75 p-1 h-10">
+            <button
+              type="button"
+              onClick={() => onAvailabilityChange('all')}
+              aria-pressed={availabilityFilter === 'all'}
+              className={`rounded-lg text-xs font-medium transition-colors px-2 truncate ${
+                availabilityFilter === 'all'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              {isFr ? 'Tous' : 'All'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onAvailabilityChange('available_only')}
+              aria-pressed={availabilityFilter === 'available_only'}
+              title={
+                isFr
+                  ? 'Uniquement les médias déjà trouvés sur l’indexer'
+                  : 'Only media already found on the indexer'
+              }
+              className={`rounded-lg text-xs font-medium transition-colors px-2 truncate ${
+                availabilityFilter === 'available_only'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              {isFr ? 'Disponibles' : 'Available'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onAvailabilityChange('hide_unavailable')}
+              aria-pressed={availabilityFilter === 'hide_unavailable'}
+              title={
+                isFr
+                  ? 'Garde les médias non vérifiés, mais masque ceux déjà connus à 0 résultat'
+                  : 'Keep unchecked media, hide those known to have 0 results'
+              }
+              className={`rounded-lg text-xs font-medium transition-colors px-2 truncate ${
+                availabilityFilter === 'hide_unavailable'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              {isFr ? 'Masquer indisponibles' : 'Hide unavailable'}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
-
