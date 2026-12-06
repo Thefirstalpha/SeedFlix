@@ -210,9 +210,12 @@ export type ManagedTableName =
 interface TableSpec {
   columns: string[];
   searchColumns: string[];
-  orderBy: string;
   deletable: boolean;
   primaryKey: string | null;
+  countSql: string;
+  selectSql: string;
+  orderBySql: string;
+  deleteSql: string | null;
 }
 
 const MANAGED_TABLES: Record<ManagedTableName, TableSpec> = {
@@ -232,49 +235,68 @@ const MANAGED_TABLES: Record<ManagedTableName, TableSpec> = {
       'last_checked_at',
     ],
     searchColumns: ['title', 'CAST(tmdb_id AS TEXT)', 'status', 'media_type', 'source'],
-    orderBy: 'last_checked_at DESC, id DESC',
     deletable: true,
     primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM indexer_availability',
+    selectSql:
+      'SELECT id, media_type, tmdb_id, title, release_year, status, result_count, max_seeders, qualities_json, languages_json, source, last_checked_at FROM indexer_availability',
+    orderBySql: 'ORDER BY last_checked_at DESC, id DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM indexer_availability WHERE id = ?',
   },
   imdb_tmdb_map: {
     columns: ['imdb_id', 'media_type', 'tmdb_id', 'updated_at'],
     searchColumns: ['imdb_id', 'media_type', 'CAST(tmdb_id AS TEXT)'],
-    orderBy: 'updated_at DESC',
     deletable: true,
     primaryKey: 'imdb_id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM imdb_tmdb_map',
+    selectSql: 'SELECT imdb_id, media_type, tmdb_id, updated_at FROM imdb_tmdb_map',
+    orderBySql: 'ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM imdb_tmdb_map WHERE imdb_id = ?',
   },
   kv_store: {
     columns: ['namespace', 'user_id', 'updated_at'],
     searchColumns: ['namespace', 'CAST(user_id AS TEXT)'],
-    orderBy: 'updated_at DESC',
     deletable: false,
     primaryKey: null,
+    countSql: 'SELECT COUNT(*) AS cnt FROM kv_store',
+    selectSql: 'SELECT namespace, user_id, updated_at FROM kv_store',
+    orderBySql: 'ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+    deleteSql: null,
   },
   notifications: {
     columns: ['id', 'user_id', 'title', 'message', 'type', 'read', 'created_at'],
     searchColumns: ['title', 'message', 'type'],
-    orderBy: 'id DESC',
     deletable: true,
     primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM notifications',
+    selectSql: 'SELECT id, user_id, title, message, type, read, created_at FROM notifications',
+    orderBySql: 'ORDER BY id DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM notifications WHERE id = ?',
   },
   auth_users: {
     columns: ['user_id', 'username', 'updated_at'],
     searchColumns: ['username', 'CAST(user_id AS TEXT)'],
-    orderBy: 'user_id ASC',
     deletable: false,
     primaryKey: null,
+    countSql: 'SELECT COUNT(*) AS cnt FROM auth_users',
+    selectSql: 'SELECT user_id, username, updated_at FROM auth_users',
+    orderBySql: 'ORDER BY user_id ASC LIMIT ? OFFSET ?',
+    deleteSql: null,
   },
   auth_sessions: {
     columns: ['id', 'user_id', 'created_at'],
     searchColumns: ['id', 'CAST(user_id AS TEXT)'],
-    orderBy: 'created_at DESC',
     deletable: true,
     primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM auth_sessions',
+    selectSql: 'SELECT id, user_id, created_at FROM auth_sessions',
+    orderBySql: 'ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM auth_sessions WHERE id = ?',
   },
 };
 
 export function isManagedTableName(name: string): name is ManagedTableName {
-  return Object.prototype.hasOwnProperty.call(MANAGED_TABLES, name);
+  return Object.hasOwn(MANAGED_TABLES, name);
 }
 
 export function getDatabaseFileSizeBytes(): number {
@@ -292,12 +314,13 @@ export function getDatabaseFileSizeBytes(): number {
 export function getDatabaseOverview() {
   const tableNames = Object.keys(MANAGED_TABLES) as ManagedTableName[];
   const tables = tableNames.map((name) => {
-    const row = db.prepare(`SELECT COUNT(*) AS cnt FROM ${name}`).get() as { cnt: number };
+    const spec = MANAGED_TABLES[name];
+    const row = db.prepare(spec.countSql).get() as { cnt: number };
     return {
       name,
       rowCount: Number(row?.cnt) || 0,
-      deletable: MANAGED_TABLES[name].deletable,
-      primaryKey: MANAGED_TABLES[name].primaryKey,
+      deletable: spec.deletable,
+      primaryKey: spec.primaryKey,
     };
   });
 
@@ -321,23 +344,22 @@ export function browseDatabaseTable(
   const params: Array<string | number> = [];
   if (search && spec.searchColumns.length > 0) {
     const likePattern = `%${search}%`;
-    whereSql = `WHERE (${spec.searchColumns.map((col) => `${col} LIKE ?`).join(' OR ')})`;
-    for (let i = 0; i < spec.searchColumns.length; i += 1) {
+    const conditions = spec.searchColumns.map((col) => `${col} LIKE ?`).join(' OR ');
+    whereSql = `WHERE (${conditions})`;
+    for (const _col of spec.searchColumns) {
       params.push(likePattern);
     }
   }
 
-  const countRow = db
-    .prepare(`SELECT COUNT(*) AS cnt FROM ${table} ${whereSql}`)
-    .get(...params) as { cnt: number };
+  const countQuery = whereSql ? `${spec.countSql} ${whereSql}` : spec.countSql;
+  const countRow = db.prepare(countQuery).get(...params) as { cnt: number };
   const total = Number(countRow?.cnt) || 0;
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
-  const rows = db
-    .prepare(
-      `SELECT ${spec.columns.join(', ')} FROM ${table} ${whereSql} ORDER BY ${spec.orderBy} LIMIT ? OFFSET ?`,
-    )
-    .all(...params, limit, offset);
+  const selectQuery = whereSql
+    ? `${spec.selectSql} ${whereSql} ${spec.orderBySql}`
+    : `${spec.selectSql} ${spec.orderBySql}`;
+  const rows = db.prepare(selectQuery).all(...params, limit, offset);
 
   return {
     table,
@@ -354,10 +376,10 @@ export function browseDatabaseTable(
 
 export function deleteDatabaseRow(table: ManagedTableName, rowId: string): number {
   const spec = MANAGED_TABLES[table];
-  if (!spec.deletable || !spec.primaryKey) {
+  if (!spec.deletable || !spec.deleteSql) {
     return 0;
   }
-  const info = db.prepare(`DELETE FROM ${table} WHERE ${spec.primaryKey} = ?`).run(rowId);
+  const info = db.prepare(spec.deleteSql).run(rowId);
   return Number(info.changes) || 0;
 }
 
