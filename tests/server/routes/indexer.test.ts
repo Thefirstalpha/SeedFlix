@@ -19,6 +19,7 @@ vi.mock('../../../server/modules/indexer', async (importOriginal) => {
     getSeriesIndexerResult: vi.fn(),
     rejectIndexerResultByGuid: vi.fn(),
     rejectAllIndexerResultsByGuids: vi.fn(),
+    fetchTmdbMetadataForAvailability: vi.fn().mockResolvedValue({ status: 'error' }),
   };
 });
 
@@ -338,6 +339,89 @@ describe('Route: /api/indexer', () => {
     expect(delRes.status).toBe(200);
     expect(delRes.body.ok).toBe(true);
     expect(delRes.body.deleted).toBe(1);
+  });
+
+  it('should backfill missing metadata and purge not_found entries in /availability/catalog', async () => {
+    const { user } = createUser('indexerUserBackfill');
+    const cookie = createSessionCookie(user.id);
+    const url = 'https://indexer.example.com/torznab';
+    mockedGetSettings.mockReturnValue({
+      url,
+      token: 'tok',
+      qualities: [],
+      languages: [],
+      autoDownload: false,
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'series',
+      tmdbId: 53179,
+      results: [
+        {
+          title: 'Valid.Show.S01',
+          link: 'https://idx/1',
+          guid: 'g-53179',
+          quality: '1080p',
+          seeders: 5,
+        },
+      ],
+      source: 'rss',
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'series',
+      tmdbId: 999888,
+      results: [
+        {
+          title: 'Invalid.Id.Show.S01',
+          link: 'https://idx/2',
+          guid: 'g-999888',
+          quality: '1080p',
+          seeders: 5,
+        },
+      ],
+      source: 'rss',
+    });
+
+    const mockedFetchMeta = vi.mocked(indexerModule.fetchTmdbMetadataForAvailability);
+    mockedFetchMeta.mockImplementation(async (_type, id) => {
+      if (id === 53179) {
+        return {
+          status: 'ok',
+          meta: {
+            title: 'Real Series Title',
+            posterPath: '/real.jpg',
+            releaseYear: 2021,
+            voteAverage: 8.2,
+            genres: ['Drama'],
+          },
+        };
+      }
+      return { status: 'not_found' };
+    });
+
+    const res = await request(app)
+      .get('/api/indexer/availability/catalog?type=series')
+      .set('Cookie', cookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].title).toBe('Real Series Title');
+    expect(res.body.items[0].posterPath).toBe('/real.jpg');
+
+    const singleRes = await request(app)
+      .get('/api/indexer/availability/series/53179')
+      .set('Cookie', cookie);
+    expect(singleRes.status).toBe(200);
+    expect(singleRes.body.item?.tmdbId).toBe(53179);
+
+    const invalidIdRes = await request(app)
+      .get('/api/indexer/availability/series/abc')
+      .set('Cookie', cookie);
+    expect(invalidIdRes.status).toBe(400);
   });
 });
 

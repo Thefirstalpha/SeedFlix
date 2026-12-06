@@ -1,18 +1,24 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initDB, resetDatabase } from '../../../server/modules/db';
 import {
+  clearAvailabilityCache,
+  clearPrefetchQueues,
   computeIndexerScope,
   computeNegativeExpiresAt,
+  deleteAvailabilityEntry,
   extractTitleAndYearFromRelease,
   findTmdbIdByTitleAndYear,
   getAvailabilityBatch,
   getAvailabilityEntry,
   getMappedTmdbId,
+  hasAvailabilityMetadata,
   mergeRssAvailabilityResults,
   normalizeImdbId,
+  pickNextPrefetchCandidate,
   queryAvailableCatalog,
   recordAvailabilityFromResults,
   saveImdbTmdbMapping,
+  updateAvailabilityTmdbMeta,
 } from '../../../server/modules/availabilityCache';
 import { matchesIndexerFilters } from '../../../server/modules/indexer';
 import type { IndexerMovieResult, IndexerSeriesResult } from '../../../common/indexer';
@@ -25,6 +31,7 @@ describe('availabilityCache module', () => {
 
   beforeEach(() => {
     resetDatabase();
+    clearPrefetchQueues();
   });
 
   it('computes deterministic normalized indexer scopes', () => {
@@ -341,5 +348,45 @@ describe('availabilityCache module', () => {
     expect(paginated.totalPages).toBe(2);
     expect(paginated.items).toHaveLength(1);
     expect(paginated.items[0].tmdbId).toBe(603);
+  });
+
+  it('supports metadata backfill, deletion, and stale available revalidation', () => {
+    const url = 'https://indexer.example.com/torznab';
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'series',
+      tmdbId: 53179,
+      results: [
+        {
+          title: 'Show.S01.1080p',
+          link: 'https://idx/1',
+          guid: 's-53179',
+          quality: '1080p',
+          seeders: 10,
+          seasonNumber: 1,
+        },
+      ],
+      source: 'rss',
+    });
+
+    expect(hasAvailabilityMetadata(url, 'series', 53179)).toBe(false);
+    updateAvailabilityTmdbMeta(url, 'series', 53179, {
+      title: 'Resolved Show',
+      posterPath: '/show.jpg',
+      releaseYear: 2020,
+      voteAverage: 8.1,
+      genres: ['Drama'],
+    });
+    expect(hasAvailabilityMetadata(url, 'series', 53179)).toBe(true);
+
+    // 8 days later: should be picked as stale available entry for revalidation
+    const futureMs = Date.now() + 8 * 24 * 60 * 60 * 1000;
+    const stale = pickNextPrefetchCandidate(url, [], futureMs);
+    expect(stale).toEqual({ type: 'series', tmdbId: 53179 });
+
+    deleteAvailabilityEntry(url, 'series', 53179);
+    expect(getAvailabilityEntry(url, 'series', 53179)).toBeNull();
+    expect(clearAvailabilityCache(url)).toBe(0);
   });
 });

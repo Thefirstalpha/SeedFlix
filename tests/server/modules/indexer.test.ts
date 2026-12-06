@@ -1026,4 +1026,106 @@ describe('indexer module', () => {
       expect(missingRes).toEqual({ foundCount: 0, downloadedCount: 0 });
     });
   });
+
+  describe('RSS Availability Sync & TMDB Resolution', () => {
+    it('resolves imdbId via TMDB /find and skips invalid tmdbIds returning 404', async () => {
+      const tmdbModule = await import('../../../server/modules/tmdb');
+      const { ErrorCode } = await import('../../../server/modules/errors');
+      const { messages } = await import('../../../server/modules/i18n');
+      const {
+        fetchTmdbMetadataForAvailability,
+        prefetchDeepRssPage,
+        syncRssItemsToAvailabilityCache,
+      } = await import('../../../server/modules/indexer');
+      const { getAvailabilityEntry } = await import('../../../server/modules/availabilityCache');
+
+      const url = 'https://indexer.example.com';
+
+      vi.mocked(tmdbModule.proxyTmdb).mockImplementation(async (path: string) => {
+        if (path === '/find/tt0133093') {
+          return {
+            movie_results: [
+              {
+                id: 603,
+                title: 'The Matrix',
+                poster_path: '/matrix.jpg',
+                release_date: '1999-03-31',
+                vote_average: 8.7,
+              },
+            ],
+          };
+        }
+        if (path.includes('/tv/404404')) {
+          throw new ErrorCode(messages.tmdb.invalidResponse);
+        }
+        return {
+          id: 550,
+          title: 'Fight Club',
+          poster_path: '/fc.jpg',
+          release_date: '1999-10-15',
+          vote_average: 8.4,
+          genres: [{ name: 'Drama' }],
+        };
+      });
+
+      const okMeta = await fetchTmdbMetadataForAvailability('movie', 550);
+      expect(okMeta.status).toBe('ok');
+      const notFoundMeta = await fetchTmdbMetadataForAvailability('series', 404404);
+      expect(notFoundMeta.status).toBe('not_found');
+
+      const persistedMovies = await syncRssItemsToAvailabilityCache(url, 'movie', [
+        {
+          title: 'The.Matrix.1999.1080p.MULTI',
+          link: 'https://idx/m1',
+          guid: 'guid-matrix',
+          imdbId: 'tt0133093',
+          quality: '1080p',
+          language: 'MULTI',
+          seeders: 15,
+        },
+      ]);
+      expect(persistedMovies).toBe(1);
+      expect(getAvailabilityEntry(url, 'movie', 603)?.status).toBe('available');
+
+      const persistedInvalid = await syncRssItemsToAvailabilityCache(url, 'series', [
+        {
+          title: 'Bad.Id.Show.S01',
+          link: 'https://idx/s1',
+          guid: 'guid-bad',
+          tmdbId: '404404',
+        },
+      ]);
+      expect(persistedInvalid).toBe(0);
+      expect(getAvailabilityEntry(url, 'series', 404404)).toBeNull();
+
+      // Deep RSS page prefetch
+      const user = createUser('deepRssUser').user;
+      user.settings.indexer = { ...sampleSettings };
+      updateUser(user);
+      vi.mocked(torznabModule.rssTorznab).mockResolvedValueOnce({
+        rss: {
+          channel: {
+            item: [
+              {
+                title: 'Fight.Club.1999.1080p',
+                link: 'https://idx/fc',
+                guid: 'guid-fc-deep',
+                'torznab:attr': [{ name: 'tmdbid', value: '550' }],
+              },
+            ],
+          },
+        },
+      } as any);
+
+      const deepRes = await prefetchDeepRssPage(user.id, 'movie', 3, 100);
+      expect(deepRes.fetched).toBe(1);
+      expect(deepRes.persisted).toBe(1);
+      expect(torznabModule.rssTorznab).toHaveBeenCalledWith(
+        expect.objectContaining({ url: sampleSettings.url }),
+        'movie',
+        100,
+        300,
+      );
+    });
+  });
 });

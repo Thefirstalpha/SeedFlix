@@ -16,6 +16,8 @@ import {
   pickRandomRssPage,
   resetPrefetchQuotaStates,
   runPrefetchTick,
+  startAvailabilityPrefetcher,
+  stopAvailabilityPrefetcher,
 } from '../../../server/modules/availabilityPrefetcher';
 import * as indexerModule from '../../../server/modules/indexer';
 
@@ -173,5 +175,34 @@ describe('availabilityPrefetcher module', () => {
     expect(nextPage).toBeGreaterThanOrEqual(1);
     expect(nextPage).toBeLessThanOrEqual(5);
     expect(visited.size).toBe(1);
+  });
+
+  it('caps max RSS page on empty response, handles errors, and starts/stops timer', async () => {
+    const { user } = createUser('prefetchEdgeUser');
+    const url = 'https://indexer.example.com';
+    const indexerSettings = {
+      url,
+      token: 'tok',
+      qualities: [],
+      languages: [],
+      prefetchEnabled: true,
+      prefetchIntervalSeconds: 15,
+      prefetchDailyLimit: 10,
+    };
+    writeStore('indexer', user.id, indexerSettings);
+    user.settings.indexer = indexerSettings;
+    updateUser(user);
+
+    vi.mocked(indexerModule.prefetchDeepRssPage).mockResolvedValueOnce({ fetched: 0, persisted: 0 });
+    const processed = await runPrefetchTick(new Date('2026-06-15T12:00:00.000Z'));
+    expect(processed).toBeGreaterThanOrEqual(1);
+
+    vi.mocked(indexerModule.prefetchDeepRssPage).mockRejectedValueOnce(new Error('network error'));
+    const errored = await runPrefetchTick(new Date('2026-06-15T12:01:00.000Z'));
+    expect(errored).toBe(0);
+
+    startAvailabilityPrefetcher();
+    startAvailabilityPrefetcher(); // idempotent
+    stopAvailabilityPrefetcher();
   });
 });
