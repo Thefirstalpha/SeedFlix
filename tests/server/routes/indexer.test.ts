@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { initDB, resetDatabase } from '../../../server/modules/db';
+import { recordAvailabilityFromResults } from '../../../server/modules/availabilityCache';
 import * as indexerModule from '../../../server/modules/indexer';
 import { router as indexerRouter } from '../../../server/routes/indexer';
 import { createUser } from '../../../server/modules/user';
@@ -179,6 +180,76 @@ describe('Route: /api/indexer', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
+  });
+
+  it('should return availability batch via POST /api/indexer/availability/batch', async () => {
+    const { user } = createUser('indexerUserBatch');
+    const cookie = createSessionCookie(user.id);
+    const url = 'https://indexer.example.com/torznab';
+    mockedGetSettings.mockReturnValue({
+      url,
+      token: 'tok',
+      qualities: ['1080p'],
+      languages: ['MULTI'],
+      autoDownload: false,
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'movie',
+      tmdbId: 550,
+      results: [
+        {
+          title: 'Fight.Club.1999.1080p.MULTI',
+          link: 'https://indexer.example.com/1',
+          guid: 'fc-1',
+          quality: '1080p',
+          language: 'MULTI',
+          seeders: 12,
+        },
+      ],
+      source: 'manual_search',
+    });
+
+    const res = await request(app)
+      .post('/api/indexer/availability/batch')
+      .set('Cookie', cookie)
+      .send({
+        items: [
+          { type: 'movie', tmdbId: 550 },
+          { type: 'series', tmdbId: 999999 },
+        ],
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.items['movie:550']?.status).toBe('available');
+    expect(res.body.items['movie:550']?.matchesUserFilters).toBe(true);
+    expect(res.body.items['series:999999']).toBeUndefined();
+  });
+
+  it('should return single availability entry or 400 on invalid params via GET /api/indexer/availability/:type/:id', async () => {
+    const { user } = createUser('indexerUserSingle');
+    const cookie = createSessionCookie(user.id);
+    const url = 'https://indexer.example.com/torznab';
+    mockedGetSettings.mockReturnValue({
+      url,
+      token: 'tok',
+      qualities: [],
+      languages: [],
+      autoDownload: false,
+    });
+
+    const invalidType = await request(app)
+      .get('/api/indexer/availability/anime/123')
+      .set('Cookie', cookie);
+    expect(invalidType.status).toBe(400);
+
+    const notFound = await request(app)
+      .get('/api/indexer/availability/movie/12345')
+      .set('Cookie', cookie);
+    expect(notFound.status).toBe(200);
+    expect(notFound.body.item).toBeNull();
   });
 });
 

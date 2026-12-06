@@ -311,12 +311,15 @@ export async function getMovieById(id: number, uiLanguage = 'fr'): Promise<Movie
 export async function searchMovieReleases({
   tmdbId,
   limit = 100,
+  refresh = false,
 }: {
   tmdbId: number | string;
   limit?: number;
+  refresh?: boolean;
 }): Promise<IndexerMovieResponse> {
+  const refreshParam = refresh ? '&refresh=true' : '';
   const response = await fetch(
-    `${API_BASE_URL}/indexer/search/movies/${String(tmdbId)}?limit=${limit}`,
+    `${API_BASE_URL}/indexer/search/movies/${String(tmdbId)}?limit=${limit}${refreshParam}`,
     {
       credentials: 'include',
     },
@@ -330,6 +333,7 @@ export async function searchMovieReleases({
   return {
     ok: Boolean(data?.ok),
     items: Array.isArray(data?.items) ? data.items : [],
+    lastCheckedAt: typeof data?.lastCheckedAt === 'string' ? data.lastCheckedAt : undefined,
   };
 }
 

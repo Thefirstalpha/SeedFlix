@@ -61,6 +61,48 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )
 `);
+  db.exec(`
+CREATE TABLE IF NOT EXISTS indexer_availability (
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    indexer_scope TEXT NOT NULL,
+    media_type TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    result_count INTEGER NOT NULL DEFAULT 0,
+    max_seeders INTEGER,
+    qualities_json TEXT NOT NULL DEFAULT '[]',
+    languages_json TEXT NOT NULL DEFAULT '[]',
+    seasons_json TEXT,
+    releases_meta_json TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL DEFAULT 'manual_search',
+    title TEXT,
+    poster_path TEXT,
+    release_year INTEGER,
+    vote_average REAL,
+    genres_json TEXT,
+    last_checked_at TEXT NOT NULL,
+    expires_at TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(indexer_scope, media_type, tmdb_id)
+)
+`);
+  db.exec(`
+CREATE INDEX IF NOT EXISTS idx_indexer_availability_lookup
+    ON indexer_availability(indexer_scope, media_type, tmdb_id)
+`);
+  db.exec(`
+CREATE INDEX IF NOT EXISTS idx_indexer_availability_catalog
+    ON indexer_availability(indexer_scope, status, media_type, updated_at)
+`);
+  db.exec(`
+CREATE TABLE IF NOT EXISTS imdb_tmdb_map (
+    imdb_id TEXT NOT NULL,
+    media_type TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (imdb_id, media_type)
+)
+`);
   const adminUser = getUser(1);
   if (!adminUser) {
     const existingAuth = db
@@ -125,7 +167,11 @@ export function resetDatabase() {
   db.exec('DELETE FROM auth_sessions');
   db.exec('DELETE FROM auth_users');
   db.exec('DELETE FROM notifications');
-  db.exec("DELETE FROM sqlite_sequence WHERE name IN ('auth_users', 'notifications')");
+  db.exec('DELETE FROM indexer_availability');
+  db.exec('DELETE FROM imdb_tmdb_map');
+  db.exec(
+    "DELETE FROM sqlite_sequence WHERE name IN ('auth_users', 'notifications', 'indexer_availability')",
+  );
   const { password } = createUser('admin', 'admin');
   console.info(`Admin user created with password: ${password}`);
 }

@@ -10,8 +10,14 @@ import {
   searchSeriesIndexer,
   rejectIndexerResultByGuid,
   rejectAllIndexerResultsByGuids,
+  matchesIndexerFilters,
 } from '../modules/indexer';
-import { IndexerMovieResponse, IndexerSeriesResponse } from '../../common/indexer';
+import { getAvailabilityBatch, getAvailabilityEntry } from '../modules/availabilityCache';
+import {
+  AvailabilityBatchItemQuery,
+  IndexerMovieResponse,
+  IndexerSeriesResponse,
+} from '../../common/indexer';
 import { cache } from '../cache';
 
 const router = Router();
@@ -64,9 +70,18 @@ router.get('/indexer/search/movies/:id', cache(120), async (req, res) => {
   const limit = Number(req.query.limit) || 100;
   const offset = Number(req.query.offset) || 0;
   const items = await searchMovieIndexer(req.user.id, id, limit, offset);
+  const settings = getIndexerSettings(req.user.id);
+  const availability = getAvailabilityEntry(
+    settings?.url,
+    'movie',
+    id,
+    settings,
+    matchesIndexerFilters,
+  );
   const data: IndexerMovieResponse = {
     ok: true,
     items: items,
+    ...(availability ? { lastCheckedAt: availability.lastCheckedAt } : {}),
   };
   res.status(200).json(data);
 });
@@ -78,11 +93,68 @@ router.get('/indexer/search/series/:id', cache(120), async (req, res) => {
   const season = typeof req.query.season === 'string' ? req.query.season : undefined;
 
   const items = await searchSeriesIndexer(req.user.id, id, limit, offset, season);
+  const settings = getIndexerSettings(req.user.id);
+  const availability = getAvailabilityEntry(
+    settings?.url,
+    'series',
+    id,
+    settings,
+    matchesIndexerFilters,
+  );
   const data: IndexerSeriesResponse = {
     ok: true,
     items: items,
+    ...(availability ? { lastCheckedAt: availability.lastCheckedAt } : {}),
   };
   res.status(200).json(data);
+});
+
+router.post('/indexer/availability/batch', async (req, res) => {
+  const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+  const items: AvailabilityBatchItemQuery[] = rawItems
+    .slice(0, 200)
+    .filter(
+      (item: any): item is AvailabilityBatchItemQuery =>
+        item &&
+        (item.type === 'movie' || item.type === 'series') &&
+        Number.isFinite(Number(item.tmdbId)) &&
+        Number(item.tmdbId) > 0,
+    )
+    .map((item: AvailabilityBatchItemQuery) => ({
+      type: item.type,
+      tmdbId: Number(item.tmdbId),
+    }));
+
+  const settings = getIndexerSettings(req.user.id);
+  const availabilityMap = getAvailabilityBatch(
+    settings?.url,
+    items,
+    settings,
+    matchesIndexerFilters,
+  );
+  res.status(200).json({ ok: true, items: availabilityMap });
+});
+
+router.get('/indexer/availability/:type/:id', async (req, res) => {
+  const rawType = req.params.type;
+  if (rawType !== 'movie' && rawType !== 'series') {
+    res.status(400).json({ error: 'Invalid media type' });
+    return;
+  }
+  const tmdbId = Number(req.params.id);
+  if (!Number.isFinite(tmdbId) || tmdbId <= 0) {
+    res.status(400).json({ error: 'Invalid tmdbId' });
+    return;
+  }
+  const settings = getIndexerSettings(req.user.id);
+  const entry = getAvailabilityEntry(
+    settings?.url,
+    rawType,
+    tmdbId,
+    settings,
+    matchesIndexerFilters,
+  );
+  res.status(200).json({ ok: true, item: entry });
 });
 
 router.get('/indexer/results/movies', async (req, res) => {

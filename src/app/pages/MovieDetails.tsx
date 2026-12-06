@@ -54,6 +54,7 @@ export function MovieDetails() {
   const [releaseResults, setReleaseResults] = useState<IndexerMovieResult[]>([]);
   const [isReleaseLoading, setIsReleaseLoading] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [trailersList, setTrailersList] = useState<TmdbVideo[]>([]);
   const [filter, setFilter] = useState<FilterOption>({ quality: 'all', language: 'all', season: 'all', sortBy: 'date', sortOrder: 'desc' });
 
@@ -185,14 +186,15 @@ export function MovieDetails() {
     }
   }, [filter.season, movie]);
 
-  const loadReleases = async (tmdbId: number) => {
+  const loadReleases = async (tmdbId: number, refresh = false) => {
     setIsReleaseLoading(true);
     setReleaseError(null);
     try {
       const indexerResponse = await searchMovieReleases(
-        { tmdbId: tmdbId, limit: 100 }
+        { tmdbId: tmdbId, limit: 100, refresh }
       );
       setReleaseResults(indexerResponse.items);
+      setLastCheckedAt(indexerResponse.lastCheckedAt || new Date().toISOString());
     } catch (indexerError) {
       setReleaseError(
         indexerError instanceof Error
@@ -503,6 +505,8 @@ export function MovieDetails() {
               filteredResults={filteredReleaseResults}
               locale={language === 'fr' ? 'fr-FR' : 'en-US'}
               labels={torrentPanelLabels}
+              lastCheckedAt={lastCheckedAt}
+              onRefresh={movie ? () => void loadReleases(movie.id, true) : undefined}
             />
           </div>
 

@@ -330,6 +330,7 @@ export function SeriesDetails() {
   const [releaseResults, setReleaseResults] = useState<IndexerSeriesResult[]>([]);
   const [isReleaseLoading, setIsReleaseLoading] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [trailersList, setTrailersList] = useState<TmdbVideo[]>([]);
   const [filter, setFilter] = useState<FilterOption>({
     quality: 'all',
@@ -665,15 +666,17 @@ export function SeriesDetails() {
 
 
 
-  const loadReleases = async (id: number) => {
+  const loadReleases = async (id: number, refresh = false) => {
     setIsReleaseLoading(true);
     setReleaseError(null);
     try {
       const indexerResponse = await searchSeriesReleases({
         tmdbId: id,
         season: filter.season === 'all' ? undefined : filter.season,
+        refresh,
       });
       setReleaseResults(indexerResponse.items);
+      setLastCheckedAt(indexerResponse.lastCheckedAt || new Date().toISOString());
     } catch (indexerLoadError) {
       setReleaseError(
         indexerLoadError instanceof Error
@@ -997,6 +1000,8 @@ export function SeriesDetails() {
               filteredResults={filteredReleaseResults}
               locale={language === 'fr' ? 'fr-FR' : 'en-US'}
               labels={torrentPanelLabels}
+              lastCheckedAt={lastCheckedAt}
+              onRefresh={series ? () => void loadReleases(series.id, true) : undefined}
             />
           </div>
 

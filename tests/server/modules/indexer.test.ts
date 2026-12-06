@@ -546,10 +546,17 @@ describe('indexer module', () => {
       const blacklist = (readStore('indexer-blacklist', user.id) || []) as string[];
       expect(blacklist).toContain('movie:550:guid-fc-auto-1');
 
-      // Second run: no releases found because wishlist is empty
+      // Second run: RSS still runs to keep availability cache fresh, but no duplicate download is triggered
       vi.mocked(torznabModule.rssTorznab).mockClear();
+      vi.mocked(transmissionModule.startDownload).mockClear();
       await processWishlistIndexer();
-      expect(torznabModule.rssTorznab).not.toHaveBeenCalled();
+      expect(torznabModule.rssTorznab).toHaveBeenCalledTimes(2);
+      expect(transmissionModule.startDownload).not.toHaveBeenCalled();
+
+      const { getAvailabilityEntry } = await import('../../../server/modules/availabilityCache');
+      const cached = getAvailabilityEntry(sampleSettings.url, 'movie', 550);
+      expect(cached?.status).toBe('available');
+      expect(cached?.source).toBe('rss');
     });
 
     it('should handle multiple releases and auto-download failures in processWishlistIndexer', async () => {

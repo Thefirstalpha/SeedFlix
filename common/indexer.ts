@@ -2,11 +2,42 @@
 export interface IndexerMovieResponse {
   ok: boolean;
   items: IndexerMovieResult[];
+  lastCheckedAt?: string;
 }
 
 export interface IndexerSeriesResponse {
   ok: boolean;
   items: IndexerSeriesResult[];
+  lastCheckedAt?: string;
+}
+
+export type AvailabilityStatus = 'available' | 'unavailable';
+
+export type AvailabilitySource = 'manual_search' | 'rss' | 'auto_prefetch' | 'wishlist';
+
+export interface IndexerAvailabilitySummary {
+  mediaType: 'movie' | 'series';
+  tmdbId: number;
+  status: AvailabilityStatus;
+  matchesUserFilters: boolean;
+  resultCount: number;
+  maxSeeders: number | null;
+  qualities: string[];
+  languages: string[];
+  seasons?: number[];
+  source: AvailabilitySource;
+  lastCheckedAt: string;
+  expiresAt: string | null;
+}
+
+export interface AvailabilityBatchItemQuery {
+  type: 'movie' | 'series';
+  tmdbId: number;
+}
+
+export interface AvailabilityBatchResponse {
+  ok: boolean;
+  items: Record<string, IndexerAvailabilitySummary>;
 }
 
 
@@ -25,6 +56,7 @@ export interface IndexerMovieResult {
   link: string;
   downloadUrl?: string;
   tmdbId?: string | null;
+  imdbId?: string | null;
   guid: string;
   pubDate?: string;
   size?: number | null;
@@ -43,6 +75,7 @@ export interface IndexerSeriesResult {
   link: string;
   downloadUrl?: string;
   tmdbId?: string | null;
+  imdbId?: string | null;
   guid: string;
   pubDate?: string;
   size?: number | null;

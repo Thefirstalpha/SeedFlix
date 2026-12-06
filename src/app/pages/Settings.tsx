@@ -329,8 +329,9 @@ export function Settings() {
           <SettingTransmission setup={false}></SettingTransmission>
         </TabsContent>
 
-        <TabsContent value="indexer">
+        <TabsContent value="indexer" className="space-y-6">
           <SettingIndexer setup={false}></SettingIndexer>
+          {user?.username === 'admin' && <SettingPullAuto></SettingPullAuto>}
         </TabsContent>
 
         <TabsContent value="notifications">
@@ -348,7 +349,6 @@ export function Settings() {
 
             <TabsContent value="global" className="space-y-6">
               <SettingTMDB></SettingTMDB>
-              <SettingPullAuto></SettingPullAuto>
             </TabsContent>
 
             <TabsContent value="users">

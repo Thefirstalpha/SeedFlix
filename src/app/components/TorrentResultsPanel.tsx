@@ -1,7 +1,8 @@
-import { SlidersHorizontal } from 'lucide-react';
+import { RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { IndexerMovieResult, IndexerSeriesResult } from '../../../common/indexer';
 import { useI18n } from '../i18n/LanguageProvider';
+import { formatRelativeCheckedTime } from '../services/availabilityService';
 import { addTorrentToClient } from '../services/torrentService';
 import { IndexerResultsList } from './IndexerResultsList';
 import { Button } from './ui/button';
@@ -86,6 +87,8 @@ interface TorrentResultsPanelProps {
   filteredResults: IndexerMovieResult[] | IndexerSeriesResult[];
   locale: string;
   labels: TorrentResultsLabels;
+  lastCheckedAt?: string | null;
+  onRefresh?: () => void;
 }
 
 const QUALITY_OPTIONS = ['2160p', '1080p', '720p', '480p', 'bluray', 'webdl', 'hdtv'];
@@ -109,6 +112,8 @@ export function TorrentResultsPanel({
   filteredResults,
   locale,
   labels,
+  lastCheckedAt,
+  onRefresh,
 }: Readonly<TorrentResultsPanelProps>) {
   const { t } = useI18n();
   const [addingTorrentLink, setAddingTorrentLink] = useState<string | null>(null);
@@ -156,28 +161,56 @@ export function TorrentResultsPanel({
           <div className="min-w-0">
             <h3 className="text-xl font-semibold text-white">{title}</h3>
             {description ? <p className="text-sm text-white/60 mt-1">{description}</p> : null}
+            {lastCheckedAt ? (
+              <p
+                className="text-xs text-white/50 mt-1"
+                title={new Date(lastCheckedAt).toLocaleString(locale)}
+              >
+                {locale.startsWith('fr') ? 'Vérifié ' : 'Checked '}
+                {formatRelativeCheckedTime(lastCheckedAt, locale.startsWith('fr') ? 'fr' : 'en')}
+              </p>
+            ) : null}
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setFiltersOpen((prev) => !prev)}
-            aria-expanded={filtersOpen}
-            className={`h-9 px-3 border-white/15 bg-white/5 text-white hover:bg-white/10 gap-2 shrink-0 ${
-              filtersOpen || activeFilterCount > 0 ? accentBorderClass : ''
-            }`}
-          >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('home.filters')}</span>
-            {activeFilterCount > 0 && (
-              <span
-                className={`w-5 h-5 rounded-full ${accentBadgeClass} text-[11px] font-medium flex items-center justify-center text-white`}
+          <div className="flex items-center gap-2 shrink-0">
+            {onRefresh ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onRefresh}
+                disabled={isReleaseLoading}
+                title={locale.startsWith('fr') ? "Relancer la recherche sur l'indexer" : 'Refresh indexer search'}
+                className="h-9 px-3 border-white/15 bg-white/5 text-white hover:bg-white/10 gap-2 shrink-0"
               >
-                {activeFilterCount}
-              </span>
-            )}
-          </Button>
+                <RefreshCw className={`w-4 h-4 ${isReleaseLoading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">
+                  {locale.startsWith('fr') ? 'Rafraîchir' : 'Refresh'}
+                </span>
+              </Button>
+            ) : null}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              aria-expanded={filtersOpen}
+              className={`h-9 px-3 border-white/15 bg-white/5 text-white hover:bg-white/10 gap-2 shrink-0 ${
+                filtersOpen || activeFilterCount > 0 ? accentBorderClass : ''
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('home.filters')}</span>
+              {activeFilterCount > 0 && (
+                <span
+                  className={`w-5 h-5 rounded-full ${accentBadgeClass} text-[11px] font-medium flex items-center justify-center text-white`}
+                >
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
+          </div>
         </div>
 
         {filtersOpen ? (

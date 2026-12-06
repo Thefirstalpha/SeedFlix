@@ -342,15 +342,20 @@ export async function getSeriesSeasonEpisodes(
 export async function searchSeriesReleases({
   tmdbId,
   season,
-  limit = 100
+  limit = 100,
+  refresh = false,
 }: {
   tmdbId: number | string;
   season?: string | number;
   limit?: number;
+  refresh?: boolean;
 }): Promise<IndexerSeriesResponse> {
   let additionalFilter = '';
   if (season !== undefined) {
     additionalFilter += `&season=${season}`;
+  }
+  if (refresh) {
+    additionalFilter += '&refresh=true';
   }
   const response = await fetch(
     `${API_BASE_URL}/indexer/search/series/${tmdbId}?limit=${limit}${additionalFilter}`,
@@ -367,5 +372,6 @@ export async function searchSeriesReleases({
   return {
     ok: Boolean(data?.ok),
     items: Array.isArray(data?.items) ? data.items : [],
+    lastCheckedAt: typeof data?.lastCheckedAt === 'string' ? data.lastCheckedAt : undefined,
   };
 }

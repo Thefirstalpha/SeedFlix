@@ -15,6 +15,11 @@ import type {
   TrackerWatchedMap,
   TrackerWatchlistItem,
 } from '../../../common/trackers';
+import type {
+  AvailabilityBatchItemQuery,
+  IndexerAvailabilitySummary,
+} from '../../../common/indexer';
+import { getAvailabilityBatch } from '../services/availabilityService';
 import { Button } from '../components/ui/button';
 import { HomeSearchBar } from '../components/home/HomeSearchBar';
 import { HomeFiltersModal } from '../components/home/HomeFiltersModal';
@@ -73,6 +78,18 @@ export function Home() {
   const [trackerWatchlist, setTrackerWatchlist] = useState<TrackerWatchlistItem[]>([]);
   const [isLoadingTrackerWatchlist, setIsLoadingTrackerWatchlist] = useState(false);
   const [watchedMap, setWatchedMap] = useState<TrackerWatchedMap>({ movies: [], series: [] });
+  const [availabilityMap, setAvailabilityMap] = useState<Record<string, IndexerAvailabilitySummary>>({});
+  const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const handleAvailabilityUpdate = () => {
+      setAvailabilityRefreshTick((prev) => prev + 1);
+    };
+    window.addEventListener('seedflix:availability-updated', handleAvailabilityUpdate);
+    return () => {
+      window.removeEventListener('seedflix:availability-updated', handleAvailabilityUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -424,6 +441,7 @@ export function Home() {
             item.type === 'movie'
               ? watchedMovieSet.has(item.tmdbId)
               : watchedSeriesSet.has(item.tmdbId),
+          availability: availabilityMap[`${item.type}:${item.tmdbId}`],
         },
       }));
   }, [
@@ -437,6 +455,7 @@ export function Home() {
     ratingThreshold,
     watchedMovieSet,
     watchedSeriesSet,
+    availabilityMap,
   ]);
 
   const activeTrackerName = useMemo(
@@ -444,13 +463,60 @@ export function Home() {
     [connectedTrackers, trackerFilter],
   );
 
+  useEffect(() => {
+    let isMounted = true;
+    const queries: AvailabilityBatchItemQuery[] = [
+      ...recommendedMovies.map((m) => ({ type: 'movie' as const, tmdbId: m.id })),
+      ...recommendedSeries.map((s) => ({ type: 'series' as const, tmdbId: s.id })),
+      ...searchMultiItems.map((i) => ({ type: i.type, tmdbId: i.data.id })),
+      ...searchMovies.map((m) => ({ type: 'movie' as const, tmdbId: m.id })),
+      ...searchSeries.map((s) => ({ type: 'series' as const, tmdbId: s.id })),
+      ...trackerWatchlist.map((w) => ({ type: w.type, tmdbId: w.tmdbId })),
+    ];
+
+    const deduped = Array.from(
+      new Map(queries.map((q) => [`${q.type}:${q.tmdbId}`, q])).values(),
+    );
+
+    if (deduped.length === 0) {
+      return;
+    }
+
+    const chunks: AvailabilityBatchItemQuery[][] = [];
+    for (let i = 0; i < deduped.length; i += 200) {
+      chunks.push(deduped.slice(i, i + 200));
+    }
+
+    void Promise.all(chunks.map((chunk) => getAvailabilityBatch(chunk))).then((results) => {
+      if (!isMounted) return;
+      const merged: Record<string, IndexerAvailabilitySummary> = {};
+      for (const part of results) {
+        Object.assign(merged, part);
+      }
+      setAvailabilityMap(merged);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    recommendedMovies,
+    recommendedSeries,
+    searchMultiItems,
+    searchMovies,
+    searchSeries,
+    trackerWatchlist,
+    availabilityRefreshTick,
+  ]);
+
   const decoratedMovies = useMemo(
     () =>
       recommendedMovies.map((m) => ({
         ...m,
         isWatched: watchedMovieSet.has(m.id),
+        availability: availabilityMap[`movie:${m.id}`],
       })),
-    [recommendedMovies, watchedMovieSet],
+    [recommendedMovies, watchedMovieSet, availabilityMap],
   );
 
   const decoratedSeries = useMemo(
@@ -458,8 +524,9 @@ export function Home() {
       recommendedSeries.map((s) => ({
         ...s,
         isWatched: watchedSeriesSet.has(s.id),
+        availability: availabilityMap[`series:${s.id}`],
       })),
-    [recommendedSeries, watchedSeriesSet],
+    [recommendedSeries, watchedSeriesSet, availabilityMap],
   );
 
   // Search Results formatters
@@ -473,18 +540,27 @@ export function Home() {
             item.type === 'movie'
               ? watchedMovieSet.has(item.data.id)
               : watchedSeriesSet.has(item.data.id),
+          availability: availabilityMap[`${item.type}:${item.data.id}`],
         },
       }));
     }
     if (contentFilter === 'movie') {
       return searchMovies.map((m) => ({
         type: 'movie' as const,
-        data: { ...m, isWatched: watchedMovieSet.has(m.id) },
+        data: {
+          ...m,
+          isWatched: watchedMovieSet.has(m.id),
+          availability: availabilityMap[`movie:${m.id}`],
+        },
       }));
     }
     return searchSeries.map((s) => ({
       type: 'series' as const,
-      data: { ...s, isWatched: watchedSeriesSet.has(s.id) },
+      data: {
+        ...s,
+        isWatched: watchedSeriesSet.has(s.id),
+        availability: availabilityMap[`series:${s.id}`],
+      },
     }));
   }, [
     contentFilter,
@@ -493,6 +569,7 @@ export function Home() {
     searchSeries,
     watchedMovieSet,
     watchedSeriesSet,
+    availabilityMap,
   ]);
 
   // Infinite scroll trigger for carousels

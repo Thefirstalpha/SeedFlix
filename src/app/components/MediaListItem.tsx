@@ -1,5 +1,7 @@
 import { Calendar, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
+import type { IndexerAvailabilitySummary } from '../../../common/indexer';
+import { AvailabilityInlineBadge } from './AvailabilityBadge';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
 import { useI18n } from '../i18n/LanguageProvider';
@@ -12,6 +14,7 @@ export interface MediaListItemData {
   genre: string;
   poster: string;
   plot?: string;
+  availability?: IndexerAvailabilitySummary;
 }
 
 interface MediaListItemProps {
@@ -21,7 +24,7 @@ interface MediaListItemProps {
 }
 
 export function MediaListItem({ item, type, showTypeBadge }: Readonly<MediaListItemProps>) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const isSeries = type === 'series';
   const link = isSeries ? `/series/${item.id}` : `/movie/${item.id}`;
   const gradientClass = isSeries
@@ -56,6 +59,9 @@ export function MediaListItem({ item, type, showTypeBadge }: Readonly<MediaListI
                 {item.title}
               </h3>
               <div className="flex items-center gap-2 shrink-0">
+                {item.availability && (
+                  <AvailabilityInlineBadge availability={item.availability} language={language} />
+                )}
                 {showTypeBadge && (
                   <Badge variant="outline" className={typeBadgeClass}>
                     {isSeries ? t('home.seriesBadge') : t('home.movieBadge')}

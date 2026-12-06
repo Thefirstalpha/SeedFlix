@@ -81,5 +81,36 @@ describe('cache middleware', () => {
     middleware(secondReq as Request, secondRes as Response, secondNext);
     expect(secondNext).toHaveBeenCalledTimes(1);
   });
+
+  it('should bypass cached response when refresh=true is provided', () => {
+    const middleware = cache(60);
+
+    middleware(mockReq as Request, mockRes as Response, mockNext);
+    mockRes.json({ message: 'initial' });
+
+    const refreshReq: any = {
+      path: '/api/test/resource',
+      query: { q: '1', refresh: 'true' },
+      body: {},
+    };
+    const refreshRes: any = {
+      statusCode: 200,
+      json: vi.fn(),
+    };
+    const refreshNext = vi.fn();
+
+    middleware(refreshReq as Request, refreshRes as Response, refreshNext);
+    expect(refreshNext).toHaveBeenCalledTimes(1);
+    refreshRes.json({ message: 'refreshed' });
+
+    const followUpRes: any = {
+      statusCode: 200,
+      json: vi.fn(),
+    };
+    const followUpNext = vi.fn();
+    middleware(mockReq as Request, followUpRes as Response, followUpNext);
+    expect(followUpNext).not.toHaveBeenCalled();
+    expect(followUpRes.json).toHaveBeenCalledWith({ message: 'refreshed' });
+  });
 });
 

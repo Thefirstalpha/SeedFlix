@@ -5,7 +5,8 @@ import { getNotifications } from './notification';
 import { getWishlist } from './wishlist';
 import { getDownloadsTransmission, getTransmissionStats } from './transmission';
 
-export type SSEEventName = 'statusBar' | 'downloads' | 'notification' | 'heartbeat';
+export type SSEEventName =
+  'statusBar' | 'downloads' | 'notification' | 'availability' | 'heartbeat';
 
 // Map of userId -> Set of active Express Response streams
 const clients = new Map<number, Set<Response>>();
@@ -79,6 +80,12 @@ export function emitToUser(userId: number, event: SSEEventName, data: unknown) {
   }
   if (resSet.size === 0) {
     clients.delete(userId);
+  }
+}
+
+export function emitToAllUsers(event: SSEEventName, data: unknown) {
+  for (const userId of clients.keys()) {
+    emitToUser(userId, event, data);
   }
 }
 
