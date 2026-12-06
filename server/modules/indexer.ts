@@ -4,12 +4,26 @@ import { WishListItem } from '../../common/wishlist';
 import { getUsers } from './auth';
 import { readStore, runInTransaction } from './db';
 import { ErrorCode } from './errors';
+import { messages } from './i18n';
 import { addNotification } from './notification';
 import { readGlobalConfig } from './setting';
 import { buildDetailsRequest, proxyTmdb, TmdbType } from './tmdb';
 import { checkTorznabConnection, rssTorznab, searchTorznab } from './torznab';
 import { getUser, updateUser } from './user';
 import { getWishlist } from './wishlist';
+import {
+  computeIndexerScope,
+  findTmdbIdByTitleAndYear,
+  getAvailabilityEntry,
+  getMappedTmdbId,
+  hasAvailabilityMetadata,
+  mergeRssAvailabilityResults,
+  normalizeImdbId,
+  recordAvailabilityFromResults,
+  saveImdbTmdbMapping,
+  type AvailabilityTmdbMetadata,
+} from './availabilityCache';
+import { emitToAllUsers } from './events';
 
 const QUALITY_PATTERNS: Array<{ regex: RegExp; value: string }> = [
   { regex: /(?:^|[\s._\-[\]()])(?:2160p|2160|4k|uhd)(?:$|[\s._\-[\]()])/i, value: '2160p' },
@@ -173,6 +187,15 @@ export function getIndexerSettings(userId: number): IndexerSettings | null {
     excludedKeywords: Array.isArray(raw.excludedKeywords)
       ? raw.excludedKeywords.map((k) => String(k).trim()).filter(Boolean)
       : [],
+    prefetchEnabled: Boolean(raw.prefetchEnabled),
+    prefetchIntervalSeconds:
+      raw.prefetchIntervalSeconds !== undefined && raw.prefetchIntervalSeconds !== null
+        ? Number(raw.prefetchIntervalSeconds)
+        : null,
+    prefetchDailyLimit:
+      raw.prefetchDailyLimit !== undefined && raw.prefetchDailyLimit !== null
+        ? Number(raw.prefetchDailyLimit)
+        : null,
   };
 }
 
@@ -244,6 +267,7 @@ async function parseMovieIndexerResponse(xmlBody: any): Promise<IndexerMovieResu
       guid: String(guidMatch),
       pubDate: typeof pubDateMatch === 'string' ? pubDateMatch : undefined,
       tmdbId: attributes.tmdbid || undefined,
+      imdbId: normalizeImdbId(attributes.imdbid || attributes.imdb) || undefined,
       size: attributes.size ? Number(attributes.size) : undefined,
       sizeHuman: attributes.size ? humanFileSize(Number(attributes.size)) : undefined,
       seeders: attributes.seeders ? Number(attributes.seeders) : undefined,
@@ -295,6 +319,7 @@ async function parseSeriesIndexerResponse(xmlBody: any): Promise<IndexerSeriesRe
       guid: String(guidMatch),
       pubDate: typeof pubDateMatch === 'string' ? pubDateMatch : undefined,
       tmdbId: attributes.tmdbid || undefined,
+      imdbId: normalizeImdbId(attributes.imdbid || attributes.imdb) || undefined,
       size: attributes.size ? Number(attributes.size) : undefined,
       sizeHuman: attributes.size ? humanFileSize(Number(attributes.size)) : undefined,
       seeders: attributes.seeders ? Number(attributes.seeders) : undefined,
@@ -343,7 +368,30 @@ export async function searchMovieIndexer(
   }
   const name = movie.original_title || movie.title;
   const response = await searchTorznab(settings, name, movieId, limit, offset);
-  return await parseMovieIndexerResponse(response);
+  const results = await parseMovieIndexerResponse(response);
+
+  const releaseYear = movie.release_date ? Number(String(movie.release_date).slice(0, 4)) : null;
+  const genres = Array.isArray(movie.genres)
+    ? movie.genres
+        .map((g: { name?: string }) => g?.name)
+        .filter((n: unknown): n is string => Boolean(n))
+    : undefined;
+  recordAvailabilityFromResults({
+    indexerUrl: settings.url,
+    mediaType: 'movie',
+    tmdbId: movieId,
+    results,
+    source: 'manual_search',
+    tmdbMeta: {
+      title: movie.title || movie.original_title || null,
+      posterPath: movie.poster_path || null,
+      releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
+      voteAverage: typeof movie.vote_average === 'number' ? movie.vote_average : null,
+      genres,
+    },
+  });
+
+  return results;
 }
 
 export async function searchSeriesIndexer(
@@ -366,26 +414,61 @@ export async function searchSeriesIndexer(
   let name = series.original_name || series.name;
   if (season !== undefined) name = name.concat(` ${String(season).padStart(2, '0')}`);
   const response = await searchTorznab(settings, name, seriesId, limit, offset);
-  return await parseSeriesIndexerResponse(response);
+  const results = await parseSeriesIndexerResponse(response);
+
+  if (season === undefined || !getAvailabilityEntry(settings.url, 'series', seriesId)) {
+    const releaseYear = series.first_air_date
+      ? Number(String(series.first_air_date).slice(0, 4))
+      : null;
+    const genres = Array.isArray(series.genres)
+      ? series.genres
+          .map((g: { name?: string }) => g?.name)
+          .filter((n: unknown): n is string => Boolean(n))
+      : undefined;
+    recordAvailabilityFromResults({
+      indexerUrl: settings.url,
+      mediaType: 'series',
+      tmdbId: seriesId,
+      results,
+      source: 'manual_search',
+      tmdbMeta: {
+        title: series.name || series.original_name || null,
+        posterPath: series.poster_path || null,
+        releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
+        voteAverage: typeof series.vote_average === 'number' ? series.vote_average : null,
+        genres,
+      },
+    });
+  }
+
+  return results;
 }
 
-export async function getLastSeries(userId: number): Promise<IndexerSeriesResult[]> {
+export async function getLastSeries(
+  userId: number,
+  limit = 100,
+  offset = 0,
+): Promise<IndexerSeriesResult[]> {
   const settings = getIndexerSettings(userId);
   if (!settings) {
     throw new ErrorCode('Indexer settings not found');
   }
 
-  const response = await rssTorznab(settings, 'tvsearch');
+  const response = await rssTorznab(settings, 'tvsearch', limit, offset);
   return await parseSeriesIndexerResponse(response);
 }
 
-export async function getLastMovies(userId: number): Promise<IndexerMovieResult[]> {
+export async function getLastMovies(
+  userId: number,
+  limit = 100,
+  offset = 0,
+): Promise<IndexerMovieResult[]> {
   const settings = getIndexerSettings(userId);
   if (!settings) {
     throw new ErrorCode('Indexer settings not found');
   }
 
-  const response = await rssTorznab(settings, 'movie');
+  const response = await rssTorznab(settings, 'movie', limit, offset);
   return await parseMovieIndexerResponse(response);
 }
 
@@ -1056,6 +1139,180 @@ export async function scanAllWishlistForUser(
   );
 }
 
+async function resolveImdbToTmdb(
+  imdbId: string,
+  mediaType: 'movie' | 'series',
+): Promise<{ tmdbId: number; tmdbMeta?: AvailabilityTmdbMetadata } | null> {
+  const normalized = normalizeImdbId(imdbId);
+  if (!normalized) return null;
+
+  const cached = getMappedTmdbId(normalized, mediaType);
+  if (cached) {
+    return { tmdbId: cached };
+  }
+
+  try {
+    const response = await proxyTmdb(`/find/${normalized}`, { external_source: 'imdb_id' });
+    const list = mediaType === 'movie' ? response?.movie_results : response?.tv_results;
+    const match = Array.isArray(list) ? list[0] : null;
+    if (!match?.id) return null;
+
+    const tmdbId = Number(match.id);
+    if (!Number.isFinite(tmdbId) || tmdbId <= 0) return null;
+
+    saveImdbTmdbMapping(normalized, mediaType, tmdbId);
+    const rawDate = mediaType === 'movie' ? match.release_date : match.first_air_date;
+    const releaseYear = rawDate ? Number(String(rawDate).slice(0, 4)) : null;
+
+    return {
+      tmdbId,
+      tmdbMeta: {
+        title: (mediaType === 'movie' ? match.title : match.name) || null,
+        posterPath: match.poster_path || null,
+        releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
+        voteAverage: typeof match.vote_average === 'number' ? match.vote_average : null,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type TmdbMetaLookupResult =
+  { status: 'ok'; meta: AvailabilityTmdbMetadata } | { status: 'not_found' } | { status: 'error' };
+
+export async function fetchTmdbMetadataForAvailability(
+  mediaType: 'movie' | 'series',
+  tmdbId: number,
+): Promise<TmdbMetaLookupResult> {
+  try {
+    const tmdbType = mediaType === 'movie' ? TmdbType.movie : TmdbType.series;
+    const req = buildDetailsRequest(tmdbType, tmdbId, {});
+    const details = await proxyTmdb(req.path, req.query);
+    if (!details?.id) return { status: 'error' };
+
+    const rawDate = mediaType === 'movie' ? details.release_date : details.first_air_date;
+    const releaseYear = rawDate ? Number(String(rawDate).slice(0, 4)) : null;
+    const genres = Array.isArray(details.genres)
+      ? details.genres
+          .map((g: { name?: string }) => g?.name)
+          .filter((n: unknown): n is string => Boolean(n))
+      : undefined;
+
+    return {
+      status: 'ok',
+      meta: {
+        title:
+          (mediaType === 'movie'
+            ? details.title || details.original_title
+            : details.name || details.original_name) || null,
+        posterPath: details.poster_path || null,
+        releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
+        voteAverage: typeof details.vote_average === 'number' ? details.vote_average : null,
+        genres,
+      },
+    };
+  } catch (error) {
+    if (error instanceof ErrorCode && error.message === messages.tmdb.invalidResponse) {
+      return { status: 'not_found' };
+    }
+    return { status: 'error' };
+  }
+}
+
+export async function syncRssItemsToAvailabilityCache<
+  T extends IndexerMovieResult | IndexerSeriesResult,
+>(
+  indexerUrl: string | null | undefined,
+  mediaType: 'movie' | 'series',
+  items: T[],
+): Promise<number> {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+
+  const grouped = new Map<number, { items: T[]; tmdbMeta?: AvailabilityTmdbMetadata }>();
+
+  for (const item of items) {
+    let resolvedId =
+      item.tmdbId && Number.isFinite(Number(item.tmdbId)) && Number(item.tmdbId) > 0
+        ? Number(item.tmdbId)
+        : null;
+    let tmdbMeta: AvailabilityTmdbMetadata | undefined;
+
+    if (resolvedId && item.imdbId) {
+      saveImdbTmdbMapping(item.imdbId, mediaType, resolvedId);
+    } else if (!resolvedId && item.imdbId) {
+      const resolved = await resolveImdbToTmdb(item.imdbId, mediaType);
+      if (resolved) {
+        resolvedId = resolved.tmdbId;
+        tmdbMeta = resolved.tmdbMeta;
+      }
+    }
+
+    if (!resolvedId && item.title) {
+      resolvedId = findTmdbIdByTitleAndYear(mediaType, item.title);
+    }
+
+    if (!resolvedId) continue;
+
+    // Enrich item in-place so downstream wishlist matching also benefits from resolved tmdbId
+    item.tmdbId = String(resolvedId);
+
+    const bucket = grouped.get(resolvedId);
+    if (bucket) {
+      bucket.items.push(item);
+      if (!bucket.tmdbMeta && tmdbMeta) bucket.tmdbMeta = tmdbMeta;
+    } else {
+      grouped.set(resolvedId, { items: [item], tmdbMeta });
+    }
+  }
+
+  let persistedCount = 0;
+  for (const [tmdbId, group] of grouped.entries()) {
+    let tmdbMeta = group.tmdbMeta;
+    if (!tmdbMeta && !hasAvailabilityMetadata(indexerUrl, mediaType, tmdbId)) {
+      const lookup = await fetchTmdbMetadataForAvailability(mediaType, tmdbId);
+      if (lookup.status === 'not_found') {
+        // Skip invalid/non-existent TMDB IDs (e.g. TVDB IDs mislabeled as tmdbid by indexers)
+        continue;
+      }
+      if (lookup.status === 'ok') {
+        tmdbMeta = lookup.meta;
+      }
+    }
+    mergeRssAvailabilityResults({
+      indexerUrl,
+      mediaType,
+      tmdbId,
+      results: group.items,
+      tmdbMeta,
+    });
+    persistedCount += 1;
+  }
+
+  return persistedCount;
+}
+
+export async function prefetchDeepRssPage(
+  userId: number,
+  mediaType: 'movie' | 'series',
+  page: number,
+  limit = 100,
+): Promise<{ fetched: number; persisted: number }> {
+  const settings = getIndexerSettings(userId);
+  if (!settings?.url) {
+    return { fetched: 0, persisted: 0 };
+  }
+
+  const offset = Math.max(1, page) * limit;
+  const items =
+    mediaType === 'movie'
+      ? await getLastMovies(userId, limit, offset)
+      : await getLastSeries(userId, limit, offset);
+
+  const persisted = await syncRssItemsToAvailabilityCache(settings.url, mediaType, items);
+  return { fetched: items.length, persisted };
+}
+
 // Automated job to search wishlist items in the indexer and update their status
 export async function processWishlistIndexer() {
   lastRunAt = new Date().toISOString();
@@ -1063,16 +1320,45 @@ export async function processWishlistIndexer() {
     nextRunAt = new Date(Date.now() + activeIntervalMinutes * 60 * 1000).toISOString();
   }
   const users = getUsers();
+  const rssByScope = new Map<
+    string,
+    { lastMovies: IndexerMovieResult[]; lastSeries: IndexerSeriesResult[] }
+  >();
+  let totalAvailabilityUpdates = 0;
+
   for (const user of users) {
     try {
+      const indexerSettings = getIndexerSettings(user.id);
+      if (!indexerSettings?.url) {
+        continue;
+      }
+
+      const scope = computeIndexerScope(indexerSettings.url);
+      let cachedRss = rssByScope.get(scope);
+      if (!cachedRss) {
+        const lastMovies = await getLastMovies(user.id);
+        const lastSeries = await getLastSeries(user.id);
+        const updatedMovies = await syncRssItemsToAvailabilityCache(
+          indexerSettings.url,
+          'movie',
+          lastMovies,
+        );
+        const updatedSeries = await syncRssItemsToAvailabilityCache(
+          indexerSettings.url,
+          'series',
+          lastSeries,
+        );
+        totalAvailabilityUpdates += updatedMovies + updatedSeries;
+        cachedRss = { lastMovies, lastSeries };
+        rssByScope.set(scope, cachedRss);
+      }
+
       const wishlist = await getWishlist(user.id);
       if (wishlist.length === 0) {
         continue;
       }
       console.log(`Processing wishlist indexer for user ${user.username}`);
-      const indexerSettings = getIndexerSettings(user.id);
-      const lastMovies = await getLastMovies(user.id);
-      const lastSeries = await getLastSeries(user.id);
+      const { lastMovies, lastSeries } = cachedRss;
       const { movies: moviesFounds, series: seriesFounds } =
         await extractWishlistItemsFromIndexerResults(
           wishlist,
@@ -1222,6 +1508,13 @@ export async function processWishlistIndexer() {
       const message = error instanceof Error ? error.message : String(error);
       console.log(`Error processing wishlist indexer for user ${user.username}: ${message}`);
     }
+  }
+
+  if (totalAvailabilityUpdates > 0) {
+    emitToAllUsers('availability', {
+      count: totalAvailabilityUpdates,
+      updatedAt: new Date().toISOString(),
+    });
   }
 }
 

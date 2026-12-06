@@ -151,6 +151,15 @@ export function RealtimeProvider({ children }: Readonly<{ children: React.ReactN
         }
       });
 
+      es.addEventListener('availability', (e: MessageEvent) => {
+        try {
+          const data = JSON.parse(e.data);
+          window.dispatchEvent(new CustomEvent('seedflix:availability-updated', { detail: data }));
+        } catch (err) {
+          console.error('Error parsing availability SSE event:', err);
+        }
+      });
+
       es.onerror = () => {
         setIsConnected(false);
         if (es) {

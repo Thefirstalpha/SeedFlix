@@ -66,6 +66,9 @@ function normalizeUserIndexerSettings(raw: any): User['settings']['indexer'] {
     minSizeMb: parseOptionalPositiveNumber(raw.minSizeMb),
     maxSizeMb: parseOptionalPositiveNumber(raw.maxSizeMb),
     excludedKeywords: Array.isArray(raw.excludedKeywords) ? raw.excludedKeywords.map(String) : [],
+    prefetchEnabled: Boolean(raw.prefetchEnabled),
+    prefetchIntervalSeconds: parseOptionalPositiveNumber(raw.prefetchIntervalSeconds),
+    prefetchDailyLimit: parseOptionalPositiveNumber(raw.prefetchDailyLimit),
   };
 }
 

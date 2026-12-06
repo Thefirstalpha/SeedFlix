@@ -12,6 +12,7 @@ const en: I18nMessages = {
     remove: 'Remove',
     delete: 'Delete',
     loading: 'Loading...',
+    refresh: 'Refresh',
   },
   auth: {
     adminRequired: 'Only the administrator can perform this action',

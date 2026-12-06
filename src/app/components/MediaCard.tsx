@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Eye, Heart, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
+import type { IndexerAvailabilitySummary } from '../../../common/indexer';
+import { useI18n } from '../i18n/LanguageProvider';
+import { AvailabilityPosterBadge } from './AvailabilityBadge';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
 import { toast } from 'sonner';
@@ -14,6 +17,7 @@ export interface MediaCardData {
   genre: string;
   poster: string;
   isWatched?: boolean;
+  availability?: IndexerAvailabilitySummary;
 }
 
 interface MediaCardProps {
@@ -22,6 +26,7 @@ interface MediaCardProps {
 }
 
 export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
+  const { language } = useI18n();
   const isSeries = type === 'series';
   const link = isSeries ? `/series/${item.id}` : `/movie/${item.id}`;
   const gradientClass = isSeries
@@ -82,6 +87,10 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
               <Eye className="w-3 h-3" />
               Vu
             </span>
+          )}
+
+          {item.availability && (
+            <AvailabilityPosterBadge availability={item.availability} language={language} />
           )}
 
           {/* Quick Wishlist Hover Action */}

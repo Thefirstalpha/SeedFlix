@@ -19,6 +19,8 @@ import { router as eventsRouter } from './routes/events';
 import { router as trackersRouter } from './routes/trackers';
 import { initDB } from './modules/db';
 import { startDownloadWatcher } from './modules/downloadWatcher';
+import { startAvailabilityPrefetcher } from './modules/availabilityPrefetcher';
+import { config } from './config';
 import { ErrorCode } from './modules/errors';
 
 import { Logger } from './logger';
@@ -36,6 +38,9 @@ const clientDistDir = path.resolve(__dirname, '../dist');
 initDB();
 Logger.init();
 startDownloadWatcher();
+if (!config.isTest) {
+  startAvailabilityPrefetcher();
+}
 
 const app: import('express').Express = express();
 app.disable('x-powered-by');

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import type { AvailabilityFilterMode } from '../../../../common/indexer';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { useI18n, Translator } from '../../i18n/LanguageProvider';
@@ -23,6 +24,8 @@ interface HomeFiltersModalProps {
   onYearToChange: (val: string) => void;
   minRating: string;
   onMinRatingChange: (val: string) => void;
+  availabilityFilter: AvailabilityFilterMode;
+  onAvailabilityChange: (mode: AvailabilityFilterMode) => void;
   activeFilterCount: number;
   onResetFilters: () => void;
 }
@@ -42,16 +45,19 @@ export function HomeFiltersModal({
   onYearToChange,
   minRating,
   onMinRatingChange,
+  availabilityFilter,
+  onAvailabilityChange,
   activeFilterCount,
   onResetFilters,
 }: Readonly<HomeFiltersModalProps>) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isFr = language === 'fr';
 
   if (!isOpen) return null;
 
   return (
     <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-4 animate-in fade-in-50 duration-200">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Genre Filter */}
         <div className="space-y-1.5">
           <label htmlFor="home-filter-genre" className="text-xs font-medium text-white/60">
@@ -136,6 +142,27 @@ export function HomeFiltersModal({
             <option value="7">{t('home.minRating', { value: 7 })}</option>
             <option value="8">{t('home.minRating', { value: 8 })}</option>
             <option value="9">{t('home.minRating', { value: 9 })}</option>
+          </select>
+        </div>
+
+        {/* Availability Filter */}
+        <div className="space-y-1.5">
+          <label htmlFor="home-filter-availability" className="text-xs font-medium text-white/60">
+            {isFr ? 'Disponibilité Indexer' : 'Indexer Availability'}
+          </label>
+          <select
+            id="home-filter-availability"
+            value={availabilityFilter}
+            onChange={(e) => onAvailabilityChange(e.target.value as AvailabilityFilterMode)}
+            className="h-10 w-full rounded-md border border-white/20 bg-slate-900 px-3 text-white focus:border-purple-500 focus:outline-none"
+          >
+            <option value="all">{isFr ? 'Tous les médias' : 'All media'}</option>
+            <option value="available_only">
+              {isFr ? 'Disponibles uniquement' : 'Available only'}
+            </option>
+            <option value="hide_unavailable">
+              {isFr ? 'Masquer indisponibles connus' : 'Hide known unavailable'}
+            </option>
           </select>
         </div>
       </div>
