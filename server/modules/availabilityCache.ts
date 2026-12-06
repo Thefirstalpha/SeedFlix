@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   AvailabilityBatchItemQuery,
+  AvailabilityCacheStats,
   AvailabilityCatalogItem,
   AvailabilityCatalogResponse,
   AvailabilitySource,
@@ -9,6 +10,7 @@ import {
   IndexerMovieResult,
   IndexerSeriesResult,
 } from '../../common/indexer';
+import type { WishListItem } from '../../common/wishlist';
 import { IndexerSettings } from '../../common/settings';
 import { db } from './db';
 
@@ -380,6 +382,24 @@ export function getAvailabilityBatch(
   queryType('movie', movieIds);
   queryType('series', seriesIds);
 
+  // Queue missing or expired items for background prefetching
+  const nowMs = Date.now();
+  const candidates: AvailabilityBatchItemQuery[] = [];
+  for (const item of items) {
+    const key = `${item.type}:${Number(item.tmdbId)}`;
+    const existing = result[key];
+    const isExpired =
+      existing?.status === 'unavailable' &&
+      existing.expiresAt !== null &&
+      new Date(existing.expiresAt).getTime() <= nowMs;
+    if (!existing || isExpired) {
+      candidates.push({ type: item.type, tmdbId: Number(item.tmdbId) });
+    }
+  }
+  if (candidates.length > 0) {
+    enqueuePrefetchCandidates(indexerUrl, candidates);
+  }
+
   return result;
 }
 
@@ -750,4 +770,150 @@ export function queryAvailableCatalog(
     total,
     totalPages,
   };
+}
+
+const MAX_PREFETCH_QUEUE_PER_SCOPE = 500;
+const REVALIDATE_AVAILABLE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+const prefetchQueues = new Map<string, Set<string>>();
+
+export function enqueuePrefetchCandidates(
+  indexerUrl: string | null | undefined,
+  items: AvailabilityBatchItemQuery[],
+): void {
+  const scope = computeIndexerScope(indexerUrl);
+  let queue = prefetchQueues.get(scope);
+  if (!queue) {
+    queue = new Set<string>();
+    prefetchQueues.set(scope, queue);
+  }
+  for (const item of items) {
+    if (queue.size >= MAX_PREFETCH_QUEUE_PER_SCOPE) break;
+    if (
+      (item.type === 'movie' || item.type === 'series') &&
+      Number.isFinite(item.tmdbId) &&
+      item.tmdbId > 0
+    ) {
+      queue.add(`${item.type}:${Number(item.tmdbId)}`);
+    }
+  }
+}
+
+export function getPrefetchQueueSize(indexerUrl?: string | null): number {
+  return prefetchQueues.get(computeIndexerScope(indexerUrl))?.size ?? 0;
+}
+
+export function clearPrefetchQueues(): void {
+  prefetchQueues.clear();
+}
+
+function needsCheck(
+  scope: string,
+  mediaType: 'movie' | 'series',
+  tmdbId: number,
+  nowMs: number,
+): boolean {
+  const row = db
+    .prepare(
+      `
+      SELECT status, expires_at
+      FROM indexer_availability
+      WHERE indexer_scope = ? AND media_type = ? AND tmdb_id = ?
+      `,
+    )
+    .get(scope, mediaType, tmdbId) as { status: string; expires_at: string | null } | undefined;
+
+  if (!row) return true;
+  if (row.status === 'unavailable' && row.expires_at) {
+    return new Date(row.expires_at).getTime() <= nowMs;
+  }
+  return false;
+}
+
+/**
+ * Picks the highest-priority media item to prefetch next:
+ * 1. Wishlist items not yet cached or expired
+ * 2. Catalog items seen in Home/Search not yet cached or expired
+ * 3. Oldest `available` entry > 7 days for gentle revalidation
+ */
+export function pickNextPrefetchCandidate(
+  indexerUrl: string | null | undefined,
+  wishlistItems: Array<Pick<WishListItem, 'type' | 'tmdb'>> = [],
+  nowMs: number = Date.now(),
+): AvailabilityBatchItemQuery | null {
+  const scope = computeIndexerScope(indexerUrl);
+
+  for (const item of wishlistItems) {
+    if (needsCheck(scope, item.type, item.tmdb, nowMs)) {
+      return { type: item.type, tmdbId: item.tmdb };
+    }
+  }
+
+  const queue = prefetchQueues.get(scope);
+  if (queue && queue.size > 0) {
+    for (const key of Array.from(queue)) {
+      queue.delete(key);
+      const [rawType, rawId] = key.split(':');
+      const mediaType = rawType === 'series' ? 'series' : 'movie';
+      const tmdbId = Number(rawId);
+      if (Number.isFinite(tmdbId) && tmdbId > 0 && needsCheck(scope, mediaType, tmdbId, nowMs)) {
+        return { type: mediaType, tmdbId };
+      }
+    }
+  }
+
+  const staleThresholdIso = new Date(nowMs - REVALIDATE_AVAILABLE_AFTER_MS).toISOString();
+  const staleRow = db
+    .prepare(
+      `
+      SELECT media_type, tmdb_id
+      FROM indexer_availability
+      WHERE indexer_scope = ? AND status = 'available' AND last_checked_at < ?
+      ORDER BY last_checked_at ASC
+      LIMIT 1
+      `,
+    )
+    .get(scope, staleThresholdIso) as
+    { media_type: 'movie' | 'series'; tmdb_id: number } | undefined;
+
+  if (staleRow) {
+    return { type: staleRow.media_type, tmdbId: Number(staleRow.tmdb_id) };
+  }
+
+  return null;
+}
+
+export function getAvailabilityStats(indexerUrl?: string | null): AvailabilityCacheStats {
+  const scope = computeIndexerScope(indexerUrl);
+  const row = db
+    .prepare(
+      `
+      SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'available' THEN 1 ELSE 0 END) AS available,
+        SUM(CASE WHEN status = 'unavailable' THEN 1 ELSE 0 END) AS unavailable,
+        MAX(last_checked_at) AS lastUpdatedAt
+      FROM indexer_availability
+      WHERE indexer_scope = ?
+      `,
+    )
+    .get(scope) as {
+    total: number;
+    available: number | null;
+    unavailable: number | null;
+    lastUpdatedAt: string | null;
+  };
+
+  return {
+    total: Number(row?.total) || 0,
+    available: Number(row?.available) || 0,
+    unavailable: Number(row?.unavailable) || 0,
+    lastUpdatedAt: row?.lastUpdatedAt ?? null,
+  };
+}
+
+export function clearAvailabilityCache(indexerUrl?: string | null): number {
+  const scope = computeIndexerScope(indexerUrl);
+  prefetchQueues.delete(scope);
+  const info = db.prepare('DELETE FROM indexer_availability WHERE indexer_scope = ?').run(scope);
+  return Number(info.changes) || 0;
 }

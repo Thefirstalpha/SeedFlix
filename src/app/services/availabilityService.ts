@@ -2,6 +2,7 @@ import type {
   AvailabilityBatchItemQuery,
   AvailabilityBatchResponse,
   AvailabilityCatalogResponse,
+  AvailabilityStatsResponse,
   IndexerAvailabilitySummary,
 } from '../../../common/indexer';
 import { API_BASE_URL } from '../config/tmdb';
@@ -96,4 +97,25 @@ export async function getAvailableCatalog(
   }
 
   return (await response.json()) as AvailabilityCatalogResponse;
+}
+
+export async function getAvailabilityStats(): Promise<AvailabilityStatsResponse> {
+  const response = await fetch(`${API_BASE_URL}/indexer/availability/stats`, {
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch availability stats: ${response.status}`);
+  }
+  return (await response.json()) as AvailabilityStatsResponse;
+}
+
+export async function clearAvailabilityCache(): Promise<{ ok: boolean; deleted: number }> {
+  const response = await fetch(`${API_BASE_URL}/indexer/availability/cache`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to clear availability cache: ${response.status}`);
+  }
+  return (await response.json()) as { ok: boolean; deleted: number };
 }

@@ -18,6 +18,9 @@ export interface IndexerSettings {
     minSizeMb?: number | null;
     maxSizeMb?: number | null;
     excludedKeywords?: string[];
+    prefetchEnabled?: boolean;
+    prefetchIntervalSeconds?: number | null;
+    prefetchDailyLimit?: number | null;
 }
 
 

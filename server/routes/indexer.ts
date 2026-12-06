@@ -13,10 +13,13 @@ import {
   matchesIndexerFilters,
 } from '../modules/indexer';
 import {
+  clearAvailabilityCache,
   getAvailabilityBatch,
   getAvailabilityEntry,
+  getAvailabilityStats,
   queryAvailableCatalog,
 } from '../modules/availabilityCache';
+import { getPrefetchQuotaStatus } from '../modules/availabilityPrefetcher';
 import {
   AvailabilityBatchItemQuery,
   IndexerMovieResponse,
@@ -64,6 +67,9 @@ router.post('/indexer/configure', async (req, res) => {
     excludedKeywords: Array.isArray(req.body?.excludedKeywords)
       ? req.body.excludedKeywords.map((k: unknown) => String(k).trim()).filter(Boolean)
       : [],
+    prefetchEnabled: Boolean(req.body?.prefetchEnabled),
+    prefetchIntervalSeconds: parseOptionalPositiveNumber(req.body?.prefetchIntervalSeconds),
+    prefetchDailyLimit: parseOptionalPositiveNumber(req.body?.prefetchDailyLimit),
   };
   await configureIndexer(req.user.id, setting);
   res.status(200).json({ message: 'Indexer settings configured successfully' });
@@ -170,6 +176,19 @@ router.get('/indexer/availability/catalog', async (req, res) => {
   );
 
   res.status(200).json({ ok: true, ...catalog });
+});
+
+router.get('/indexer/availability/stats', async (req, res) => {
+  const settings = getIndexerSettings(req.user.id);
+  const stats = getAvailabilityStats(settings?.url);
+  const prefetch = getPrefetchQuotaStatus(settings);
+  res.status(200).json({ ok: true, stats, prefetch });
+});
+
+router.delete('/indexer/availability/cache', async (req, res) => {
+  const settings = getIndexerSettings(req.user.id);
+  const deleted = clearAvailabilityCache(settings?.url);
+  res.status(200).json({ ok: true, deleted });
 });
 
 router.get('/indexer/availability/:type/:id', async (req, res) => {

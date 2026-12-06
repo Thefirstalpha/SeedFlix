@@ -185,6 +185,15 @@ export function getIndexerSettings(userId: number): IndexerSettings | null {
     excludedKeywords: Array.isArray(raw.excludedKeywords)
       ? raw.excludedKeywords.map((k) => String(k).trim()).filter(Boolean)
       : [],
+    prefetchEnabled: Boolean(raw.prefetchEnabled),
+    prefetchIntervalSeconds:
+      raw.prefetchIntervalSeconds !== undefined && raw.prefetchIntervalSeconds !== null
+        ? Number(raw.prefetchIntervalSeconds)
+        : null,
+    prefetchDailyLimit:
+      raw.prefetchDailyLimit !== undefined && raw.prefetchDailyLimit !== null
+        ? Number(raw.prefetchDailyLimit)
+        : null,
   };
 }
 

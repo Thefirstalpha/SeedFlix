@@ -62,6 +62,28 @@ export interface AvailabilityCatalogResponse {
   totalPages: number;
 }
 
+export interface AvailabilityCacheStats {
+  total: number;
+  available: number;
+  unavailable: number;
+  lastUpdatedAt: string | null;
+}
+
+export interface PrefetchQuotaStatus {
+  enabled: boolean;
+  intervalSeconds: number;
+  dailyLimit: number;
+  dailyUsed: number;
+  queueSize: number;
+  lastPrefetchAt: string | null;
+}
+
+export interface AvailabilityStatsResponse {
+  ok: boolean;
+  stats: AvailabilityCacheStats;
+  prefetch: PrefetchQuotaStatus;
+}
+
 
 export interface WishlistMatchInfo {
   tmdbId: number;

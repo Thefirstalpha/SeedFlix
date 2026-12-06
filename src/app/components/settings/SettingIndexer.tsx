@@ -1,12 +1,14 @@
-import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
-import { SubmitEvent, useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Database, SlidersHorizontal, Trash2 } from "lucide-react";
+import { SubmitEvent, useCallback, useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { useI18n } from "../../i18n/LanguageProvider";
+import type { AvailabilityStatsResponse } from "../../../../common/indexer";
 import { IndexerSettings } from "../../../../common/settings";
+import { clearAvailabilityCache, getAvailabilityStats } from "../../services/availabilityService";
 import { configureIndexer } from "../../services/settingService";
 
 
@@ -14,7 +16,8 @@ const QUALITY_OPTIONS = ['2160p', '1080p', '720p', '480p'];
 const LANGUAGE_OPTIONS = ['VO', 'VFF', 'VF2', 'VFQ', 'VOSTFR', 'MULTI'];
 
 export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean; onComplete?: (() => void) }>) {
-    const { t } = useI18n();
+    const { t, language } = useI18n();
+    const isFr = language === 'fr';
     const [indexerUrl, setIndexerUrl] = useState('');
     const [indexerToken, setIndexerToken] = useState('');
     const [hasExistingToken, setHasExistingToken] = useState(false);
@@ -26,9 +29,24 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
     const [minSizeMb, setMinSizeMb] = useState('');
     const [maxSizeMb, setMaxSizeMb] = useState('');
     const [excludedKeywordsInput, setExcludedKeywordsInput] = useState('');
+    const [prefetchEnabled, setPrefetchEnabled] = useState(false);
+    const [prefetchIntervalSeconds, setPrefetchIntervalSeconds] = useState('60');
+    const [prefetchDailyLimit, setPrefetchDailyLimit] = useState('100');
+    const [availabilityStats, setAvailabilityStats] = useState<AvailabilityStatsResponse | null>(null);
+    const [isClearingCache, setIsClearingCache] = useState(false);
     const [indexerMessage, setIndexerMessage] = useState<string | null>(null);
     const [indexerError, setIndexerError] = useState<string | null>(null);
     const [isIndexerSaving, setIsIndexerSaving] = useState(false);
+
+    const refreshStats = useCallback(async () => {
+        if (setup) return;
+        try {
+            const stats = await getAvailabilityStats();
+            setAvailabilityStats(stats);
+        } catch {
+            // ignore
+        }
+    }, [setup]);
 
 
     const handleIndexerSave = async (event: SubmitEvent) => {
@@ -56,6 +74,9 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
                 .split(',')
                 .map((k) => k.trim())
                 .filter(Boolean),
+            prefetchEnabled,
+            prefetchIntervalSeconds: parseOptionalNumber(prefetchIntervalSeconds),
+            prefetchDailyLimit: parseOptionalNumber(prefetchDailyLimit),
         };
         try {
             await configureIndexer(indexerSettings);
@@ -64,6 +85,7 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
                 setHasExistingToken(true);
                 setIndexerToken('');
             }
+            void refreshStats();
             onComplete?.();
         } catch (submitError) {
             setIndexerError(
@@ -98,9 +120,27 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
                 setExcludedKeywordsInput(
                     Array.isArray(data.excludedKeywords) ? data.excludedKeywords.join(', ') : '',
                 );
+                setPrefetchEnabled(Boolean(data.prefetchEnabled));
+                setPrefetchIntervalSeconds(
+                    data.prefetchIntervalSeconds ? String(data.prefetchIntervalSeconds) : '60',
+                );
+                setPrefetchDailyLimit(
+                    data.prefetchDailyLimit ? String(data.prefetchDailyLimit) : '100',
+                );
             }
-        })
-    }, [t]);
+        });
+        void refreshStats();
+    }, [t, refreshStats]);
+
+    const handleClearAvailabilityCache = async () => {
+        setIsClearingCache(true);
+        try {
+            await clearAvailabilityCache();
+            await refreshStats();
+        } finally {
+            setIsClearingCache(false);
+        }
+    };
 
     return (
         <Card className="border-blue-500/30 bg-blue-950/15 text-white mt-6">
@@ -342,6 +382,102 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
                                     className="bg-slate-900 border-white/10 text-white"
                                 />
                             </div>
+                        </div>
+                    )}
+
+                    {!setup && (
+                        <div className="space-y-4 rounded-xl border border-white/10 bg-black/20 p-4">
+                            <div className="flex items-center justify-between gap-4">
+                                <div>
+                                    <p className="font-medium text-white">
+                                        {isFr
+                                            ? 'Pré-fetching automatique en arrière-plan'
+                                            : 'Automatic background pre-fetching'}
+                                    </p>
+                                    <p className="text-xs text-white/55">
+                                        {isFr
+                                            ? 'Vérifie progressivement la disponibilité des médias vus au catalogue selon votre quota.'
+                                            : 'Gradually checks catalog media availability in the background within your quota.'}
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={prefetchEnabled}
+                                    onCheckedChange={setPrefetchEnabled}
+                                />
+                            </div>
+
+                            {prefetchEnabled && (
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="indexer-prefetch-interval">
+                                            {isFr
+                                                ? 'Intervalle minimum (secondes, min 15s)'
+                                                : 'Minimum interval (seconds, min 15s)'}
+                                        </Label>
+                                        <Input
+                                            id="indexer-prefetch-interval"
+                                            type="number"
+                                            min="15"
+                                            value={prefetchIntervalSeconds}
+                                            onChange={(e) => setPrefetchIntervalSeconds(e.target.value)}
+                                            className="bg-slate-900 border-white/10 text-white"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="indexer-prefetch-daily">
+                                            {isFr
+                                                ? 'Quota journalier max (requêtes / 24h)'
+                                                : 'Daily max quota (requests / 24h)'}
+                                        </Label>
+                                        <Input
+                                            id="indexer-prefetch-daily"
+                                            type="number"
+                                            min="1"
+                                            value={prefetchDailyLimit}
+                                            onChange={(e) => setPrefetchDailyLimit(e.target.value)}
+                                            className="bg-slate-900 border-white/10 text-white"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {availabilityStats && (
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3 text-xs text-white/70">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <Database className="w-3.5 h-3.5 text-blue-300 shrink-0" />
+                                        <span>
+                                            {isFr ? 'Cache :' : 'Cache:'}{' '}
+                                            <strong className="text-emerald-300">
+                                                {availabilityStats.stats.available}
+                                            </strong>{' '}
+                                            {isFr ? 'disponibles' : 'available'} /{' '}
+                                            <strong className="text-white/80">
+                                                {availabilityStats.stats.unavailable}
+                                            </strong>{' '}
+                                            {isFr ? 'indisponibles' : 'unavailable'}
+                                        </span>
+                                        <span>•</span>
+                                        <span>
+                                            {isFr ? 'Quota 24h :' : '24h quota:'}{' '}
+                                            <strong className="text-white">
+                                                {availabilityStats.prefetch.dailyUsed} /{' '}
+                                                {availabilityStats.prefetch.dailyLimit}
+                                            </strong>
+                                        </span>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={isClearingCache || availabilityStats.stats.total === 0}
+                                        onClick={() => void handleClearAvailabilityCache()}
+                                        className="h-7 px-2.5 text-xs border-white/15 bg-white/5 text-white/80 hover:bg-red-500/20 hover:text-red-200 hover:border-red-500/40 gap-1.5"
+                                    >
+                                        <Trash2 className="w-3 h-3" />
+                                        {isFr ? 'Vider le cache' : 'Clear cache'}
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     )}
 

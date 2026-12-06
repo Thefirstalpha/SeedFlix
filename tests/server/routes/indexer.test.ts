@@ -298,5 +298,46 @@ describe('Route: /api/indexer', () => {
     expect(res.body.items[0].tmdbId).toBe(27205);
     expect(res.body.items[0].title).toBe('Inception');
   });
+
+  it('should return stats and clear availability cache via stats/cache endpoints', async () => {
+    const { user } = createUser('indexerUserStats');
+    const cookie = createSessionCookie(user.id);
+    const url = 'https://indexer.example.com/torznab';
+    mockedGetSettings.mockReturnValue({
+      url,
+      token: 'tok',
+      qualities: [],
+      languages: [],
+      autoDownload: false,
+      prefetchEnabled: true,
+      prefetchIntervalSeconds: 45,
+      prefetchDailyLimit: 50,
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'movie',
+      tmdbId: 550,
+      results: [],
+      source: 'manual_search',
+    });
+
+    const statsRes = await request(app)
+      .get('/api/indexer/availability/stats')
+      .set('Cookie', cookie);
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.body.ok).toBe(true);
+    expect(statsRes.body.stats.total).toBe(1);
+    expect(statsRes.body.stats.unavailable).toBe(1);
+    expect(statsRes.body.prefetch.enabled).toBe(true);
+    expect(statsRes.body.prefetch.dailyLimit).toBe(50);
+
+    const delRes = await request(app)
+      .delete('/api/indexer/availability/cache')
+      .set('Cookie', cookie);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.ok).toBe(true);
+    expect(delRes.body.deleted).toBe(1);
+  });
 });
 
