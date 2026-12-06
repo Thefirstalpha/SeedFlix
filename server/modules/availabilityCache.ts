@@ -964,3 +964,14 @@ export function updateAvailabilityTmdbMeta(
     tmdbId,
   );
 }
+
+export function deleteAvailabilityEntry(
+  indexerUrl: string | null | undefined,
+  mediaType: 'movie' | 'series',
+  tmdbId: number,
+): void {
+  const scope = computeIndexerScope(indexerUrl);
+  db.prepare(
+    'DELETE FROM indexer_availability WHERE indexer_scope = ? AND media_type = ? AND tmdb_id = ?',
+  ).run(scope, mediaType, tmdbId);
+}

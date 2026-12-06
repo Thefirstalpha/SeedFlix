@@ -4,6 +4,7 @@ import { WishListItem } from '../../common/wishlist';
 import { getUsers } from './auth';
 import { readStore, runInTransaction } from './db';
 import { ErrorCode } from './errors';
+import { messages } from './i18n';
 import { addNotification } from './notification';
 import { readGlobalConfig } from './setting';
 import { buildDetailsRequest, proxyTmdb, TmdbType } from './tmdb';
@@ -1169,15 +1170,18 @@ async function resolveImdbToTmdb(
   }
 }
 
+export type TmdbMetaLookupResult =
+  { status: 'ok'; meta: AvailabilityTmdbMetadata } | { status: 'not_found' } | { status: 'error' };
+
 export async function fetchTmdbMetadataForAvailability(
   mediaType: 'movie' | 'series',
   tmdbId: number,
-): Promise<AvailabilityTmdbMetadata | null> {
+): Promise<TmdbMetaLookupResult> {
   try {
     const tmdbType = mediaType === 'movie' ? TmdbType.movie : TmdbType.series;
     const req = buildDetailsRequest(tmdbType, tmdbId, {});
     const details = await proxyTmdb(req.path, req.query);
-    if (!details?.id) return null;
+    if (!details?.id) return { status: 'error' };
 
     const rawDate = mediaType === 'movie' ? details.release_date : details.first_air_date;
     const releaseYear = rawDate ? Number(String(rawDate).slice(0, 4)) : null;
@@ -1188,17 +1192,23 @@ export async function fetchTmdbMetadataForAvailability(
       : undefined;
 
     return {
-      title:
-        (mediaType === 'movie'
-          ? details.title || details.original_title
-          : details.name || details.original_name) || null,
-      posterPath: details.poster_path || null,
-      releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
-      voteAverage: typeof details.vote_average === 'number' ? details.vote_average : null,
-      genres,
+      status: 'ok',
+      meta: {
+        title:
+          (mediaType === 'movie'
+            ? details.title || details.original_title
+            : details.name || details.original_name) || null,
+        posterPath: details.poster_path || null,
+        releaseYear: Number.isFinite(releaseYear) ? releaseYear : null,
+        voteAverage: typeof details.vote_average === 'number' ? details.vote_average : null,
+        genres,
+      },
     };
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof ErrorCode && error.message === messages.tmdb.invalidResponse) {
+      return { status: 'not_found' };
+    }
+    return { status: 'error' };
   }
 }
 
@@ -1248,10 +1258,18 @@ export async function syncRssItemsToAvailabilityCache<
     }
   }
 
+  let persistedCount = 0;
   for (const [tmdbId, group] of grouped.entries()) {
     let tmdbMeta = group.tmdbMeta;
     if (!tmdbMeta && !hasAvailabilityMetadata(indexerUrl, mediaType, tmdbId)) {
-      tmdbMeta = (await fetchTmdbMetadataForAvailability(mediaType, tmdbId)) ?? undefined;
+      const lookup = await fetchTmdbMetadataForAvailability(mediaType, tmdbId);
+      if (lookup.status === 'not_found') {
+        // Skip invalid/non-existent TMDB IDs (e.g. TVDB IDs mislabeled as tmdbid by indexers)
+        continue;
+      }
+      if (lookup.status === 'ok') {
+        tmdbMeta = lookup.meta;
+      }
     }
     mergeRssAvailabilityResults({
       indexerUrl,
@@ -1260,9 +1278,10 @@ export async function syncRssItemsToAvailabilityCache<
       results: group.items,
       tmdbMeta,
     });
+    persistedCount += 1;
   }
 
-  return grouped.size;
+  return persistedCount;
 }
 
 // Automated job to search wishlist items in the indexer and update their status

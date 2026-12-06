@@ -15,6 +15,7 @@ import {
 } from '../modules/indexer';
 import {
   clearAvailabilityCache,
+  deleteAvailabilityEntry,
   getAvailabilityBatch,
   getAvailabilityEntry,
   getAvailabilityStats,
@@ -182,10 +183,17 @@ router.get('/indexer/availability/catalog', async (req, res) => {
     (item) => !item.posterPath && /^(Film|Série) #\d+$/.test(item.title),
   );
   if (itemsMissingMeta.length > 0) {
+    const invalidKeys = new Set<string>();
     await Promise.all(
       itemsMissingMeta.map(async (item) => {
-        const meta = await fetchTmdbMetadataForAvailability(item.type, item.tmdbId);
-        if (!meta) return;
+        const lookup = await fetchTmdbMetadataForAvailability(item.type, item.tmdbId);
+        if (lookup.status === 'not_found') {
+          deleteAvailabilityEntry(settings?.url, item.type, item.tmdbId);
+          invalidKeys.add(`${item.type}:${item.tmdbId}`);
+          return;
+        }
+        if (lookup.status !== 'ok') return;
+        const meta = lookup.meta;
         updateAvailabilityTmdbMeta(settings?.url, item.type, item.tmdbId, meta);
         if (meta.title) item.title = meta.title;
         if (meta.posterPath !== undefined) item.posterPath = meta.posterPath;
@@ -196,6 +204,12 @@ router.get('/indexer/availability/catalog', async (req, res) => {
         if (meta.genres) item.genres = meta.genres;
       }),
     );
+    if (invalidKeys.size > 0) {
+      catalog.items = catalog.items.filter(
+        (item) => !invalidKeys.has(`${item.type}:${item.tmdbId}`),
+      );
+      catalog.total = Math.max(0, catalog.total - invalidKeys.size);
+    }
   }
 
   res.status(200).json({ ok: true, ...catalog });
