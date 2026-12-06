@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
   AvailabilityBatchItemQuery,
+  AvailabilityCatalogItem,
+  AvailabilityCatalogResponse,
   AvailabilitySource,
   AvailabilityStatus,
   IndexerAvailabilitySummary,
@@ -58,6 +60,11 @@ interface AvailabilityRow {
   seasons_json: string | null;
   releases_meta_json: string;
   source: AvailabilitySource;
+  title: string | null;
+  poster_path: string | null;
+  release_year: number | null;
+  vote_average: number | null;
+  genres_json: string | null;
   last_checked_at: string;
   expires_at: string | null;
 }
@@ -305,7 +312,8 @@ export function getAvailabilityEntry(
       `
       SELECT indexer_scope, media_type, tmdb_id, status, result_count, max_seeders,
              qualities_json, languages_json, seasons_json, releases_meta_json,
-             source, last_checked_at, expires_at
+             source, title, poster_path, release_year, vote_average, genres_json,
+             last_checked_at, expires_at
       FROM indexer_availability
       WHERE indexer_scope = ? AND media_type = ? AND tmdb_id = ?
       `,
@@ -355,7 +363,8 @@ export function getAvailabilityBatch(
         `
         SELECT indexer_scope, media_type, tmdb_id, status, result_count, max_seeders,
                qualities_json, languages_json, seasons_json, releases_meta_json,
-               source, last_checked_at, expires_at
+               source, title, poster_path, release_year, vote_average, genres_json,
+               last_checked_at, expires_at
         FROM indexer_availability
         WHERE indexer_scope = ? AND media_type = ? AND tmdb_id IN (${placeholders})
         `,
@@ -512,7 +521,8 @@ export function mergeRssAvailabilityResults({
       `
       SELECT indexer_scope, media_type, tmdb_id, status, result_count, max_seeders,
              qualities_json, languages_json, seasons_json, releases_meta_json,
-             source, last_checked_at, expires_at
+             source, title, poster_path, release_year, vote_average, genres_json,
+             last_checked_at, expires_at
       FROM indexer_availability
       WHERE indexer_scope = ? AND media_type = ? AND tmdb_id = ?
       `,
@@ -615,5 +625,129 @@ export function mergeRssAvailabilityResults({
     source: 'rss',
     lastCheckedAt,
     expiresAt: null,
+  };
+}
+
+export interface AvailableCatalogQuery {
+  type?: 'all' | 'movie' | 'series';
+  page?: number;
+  limit?: number;
+  q?: string;
+  genre?: string;
+  yearFrom?: number;
+  yearTo?: number;
+  minRating?: number;
+  sort?: 'updated' | 'rating' | 'year';
+}
+
+/**
+ * Queries SQLite directly for locally cached available media matching the
+ * user's indexer filters and catalog filter criteria, avoiding TMDB pagination gaps.
+ */
+export function queryAvailableCatalog(
+  indexerUrl: string | null | undefined,
+  query: AvailableCatalogQuery,
+  settings?: IndexerSettings | null,
+  matchesFilter?: ReleaseFilterPredicate,
+): Omit<AvailabilityCatalogResponse, 'ok'> {
+  const scope = computeIndexerScope(indexerUrl);
+  const type = query.type === 'movie' || query.type === 'series' ? query.type : 'all';
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit) || 24));
+  const searchQuery = String(query.q || '')
+    .trim()
+    .toLowerCase();
+  const genreFilter =
+    query.genre && query.genre !== 'all' ? String(query.genre).trim().toLowerCase() : null;
+  const yearFrom =
+    typeof query.yearFrom === 'number' && Number.isFinite(query.yearFrom) && query.yearFrom > 0
+      ? query.yearFrom
+      : null;
+  const yearTo =
+    typeof query.yearTo === 'number' && Number.isFinite(query.yearTo) && query.yearTo > 0
+      ? query.yearTo
+      : null;
+  const minRating =
+    typeof query.minRating === 'number' && Number.isFinite(query.minRating) && query.minRating > 0
+      ? query.minRating
+      : null;
+
+  const whereClauses = ['indexer_scope = ?', "status = 'available'"];
+  const params: Array<string | number> = [scope];
+  if (type !== 'all') {
+    whereClauses.push('media_type = ?');
+    params.push(type);
+  }
+
+  let orderBy = 'last_checked_at DESC';
+  if (query.sort === 'rating') {
+    orderBy = 'COALESCE(vote_average, 0) DESC, last_checked_at DESC';
+  } else if (query.sort === 'year') {
+    orderBy = 'COALESCE(release_year, 0) DESC, last_checked_at DESC';
+  }
+
+  const rows = db
+    .prepare(
+      `
+      SELECT indexer_scope, media_type, tmdb_id, status, result_count, max_seeders,
+             qualities_json, languages_json, seasons_json, releases_meta_json,
+             source, title, poster_path, release_year, vote_average, genres_json,
+             last_checked_at, expires_at
+      FROM indexer_availability
+      WHERE ${whereClauses.join(' AND ')}
+      ORDER BY ${orderBy}
+      `,
+    )
+    .all(...params) as unknown as AvailabilityRow[];
+
+  const matchedItems: AvailabilityCatalogItem[] = [];
+
+  for (const row of rows) {
+    const summary = rowToSummary(row, settings, matchesFilter);
+    if (!summary.matchesUserFilters) continue;
+
+    const title = row.title || `${row.media_type === 'series' ? 'Série' : 'Film'} #${row.tmdb_id}`;
+    if (searchQuery && !title.toLowerCase().includes(searchQuery)) {
+      continue;
+    }
+
+    const genres = safeParseJsonArray<string>(row.genres_json);
+    if (genreFilter && !genres.some((g) => g.toLowerCase() === genreFilter)) {
+      continue;
+    }
+
+    const year = row.release_year ? Number(row.release_year) : 0;
+    if (yearFrom && (year <= 0 || year < yearFrom)) continue;
+    if (yearTo && (year <= 0 || year > yearTo)) continue;
+
+    const rating =
+      row.vote_average !== null && row.vote_average !== undefined
+        ? Number(Number(row.vote_average).toFixed(1))
+        : 0;
+    if (minRating && rating < minRating) continue;
+
+    matchedItems.push({
+      type: row.media_type,
+      tmdbId: Number(row.tmdb_id),
+      title,
+      posterPath: row.poster_path ?? null,
+      year,
+      rating,
+      genres,
+      availability: summary,
+    });
+  }
+
+  const total = matchedItems.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const offset = (page - 1) * limit;
+  const items = matchedItems.slice(offset, offset + limit);
+
+  return {
+    items,
+    page,
+    limit,
+    total,
+    totalPages,
   };
 }

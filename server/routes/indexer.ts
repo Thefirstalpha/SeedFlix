@@ -12,7 +12,11 @@ import {
   rejectAllIndexerResultsByGuids,
   matchesIndexerFilters,
 } from '../modules/indexer';
-import { getAvailabilityBatch, getAvailabilityEntry } from '../modules/availabilityCache';
+import {
+  getAvailabilityBatch,
+  getAvailabilityEntry,
+  queryAvailableCatalog,
+} from '../modules/availabilityCache';
 import {
   AvailabilityBatchItemQuery,
   IndexerMovieResponse,
@@ -133,6 +137,39 @@ router.post('/indexer/availability/batch', async (req, res) => {
     matchesIndexerFilters,
   );
   res.status(200).json({ ok: true, items: availabilityMap });
+});
+
+router.get('/indexer/availability/catalog', async (req, res) => {
+  const rawType = String(req.query.type || 'all');
+  const type = rawType === 'movie' || rawType === 'series' ? rawType : 'all';
+  const rawSort = String(req.query.sort || 'updated');
+  const sort = rawSort === 'rating' || rawSort === 'year' ? rawSort : 'updated';
+
+  const parseNum = (val: unknown): number | undefined => {
+    if (val === undefined || val === null || val === '') return undefined;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const settings = getIndexerSettings(req.user.id);
+  const catalog = queryAvailableCatalog(
+    settings?.url,
+    {
+      type,
+      page: parseNum(req.query.page),
+      limit: parseNum(req.query.limit),
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+      genre: typeof req.query.genre === 'string' ? req.query.genre : undefined,
+      yearFrom: parseNum(req.query.yearFrom),
+      yearTo: parseNum(req.query.yearTo),
+      minRating: parseNum(req.query.minRating),
+      sort,
+    },
+    settings,
+    matchesIndexerFilters,
+  );
+
+  res.status(200).json({ ok: true, ...catalog });
 });
 
 router.get('/indexer/availability/:type/:id', async (req, res) => {

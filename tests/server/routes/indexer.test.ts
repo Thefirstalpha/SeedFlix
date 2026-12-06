@@ -251,5 +251,52 @@ describe('Route: /api/indexer', () => {
     expect(notFound.status).toBe(200);
     expect(notFound.body.item).toBeNull();
   });
+
+  it('should return paginated available catalog via GET /api/indexer/availability/catalog', async () => {
+    const { user } = createUser('indexerUserCatalog');
+    const cookie = createSessionCookie(user.id);
+    const url = 'https://indexer.example.com/torznab';
+    mockedGetSettings.mockReturnValue({
+      url,
+      token: 'tok',
+      qualities: ['1080p'],
+      languages: ['MULTI'],
+      autoDownload: false,
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'movie',
+      tmdbId: 27205,
+      results: [
+        {
+          title: 'Inception.2010.1080p.MULTI',
+          link: 'https://indexer.example.com/1',
+          guid: 'inc-1',
+          quality: '1080p',
+          language: 'MULTI',
+          seeders: 15,
+        },
+      ],
+      source: 'manual_search',
+      tmdbMeta: {
+        title: 'Inception',
+        posterPath: '/inc.jpg',
+        releaseYear: 2010,
+        voteAverage: 8.4,
+        genres: ['Sci-Fi'],
+      },
+    });
+
+    const res = await request(app)
+      .get('/api/indexer/availability/catalog?type=movie&q=inception')
+      .set('Cookie', cookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0].tmdbId).toBe(27205);
+    expect(res.body.items[0].title).toBe('Inception');
+  });
 });
 

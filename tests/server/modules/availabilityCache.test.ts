@@ -10,6 +10,7 @@ import {
   getMappedTmdbId,
   mergeRssAvailabilityResults,
   normalizeImdbId,
+  queryAvailableCatalog,
   recordAvailabilityFromResults,
   saveImdbTmdbMapping,
 } from '../../../server/modules/availabilityCache';
@@ -258,5 +259,87 @@ describe('availabilityCache module', () => {
     expect(merged.maxSeeders).toBe(30);
     expect(merged.resultCount).toBe(2);
     expect(merged.expiresAt).toBeNull();
+  });
+
+  it('queries available catalog with type, search, genre, rating, and pagination filters', () => {
+    const url = 'https://indexer.example.com/torznab';
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'movie',
+      tmdbId: 603,
+      results: [
+        {
+          title: 'The.Matrix.1999.1080p.MULTI',
+          link: 'https://indexer.example.com/1',
+          guid: 'm-1',
+          quality: '1080p',
+          language: 'MULTI',
+          seeders: 20,
+        },
+      ],
+      source: 'manual_search',
+      tmdbMeta: {
+        title: 'The Matrix',
+        posterPath: '/matrix.jpg',
+        releaseYear: 1999,
+        voteAverage: 8.7,
+        genres: ['Action', 'Sci-Fi'],
+      },
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'series',
+      tmdbId: 1396,
+      results: [
+        {
+          title: 'Breaking.Bad.S01.1080p.VFF',
+          link: 'https://indexer.example.com/2',
+          guid: 's-1',
+          quality: '1080p',
+          language: 'VFF',
+          seeders: 30,
+          seasonNumber: 1,
+        },
+      ],
+      source: 'manual_search',
+      tmdbMeta: {
+        title: 'Breaking Bad',
+        posterPath: '/bb.jpg',
+        releaseYear: 2008,
+        voteAverage: 9.5,
+        genres: ['Drama', 'Crime'],
+      },
+    });
+
+    recordAvailabilityFromResults({
+      indexerUrl: url,
+      mediaType: 'movie',
+      tmdbId: 9999,
+      results: [],
+      source: 'manual_search',
+      tmdbMeta: { title: 'Unavailable Film', releaseYear: 2024, voteAverage: 5.0 },
+    });
+
+    const all = queryAvailableCatalog(url, { type: 'all', sort: 'rating' });
+    expect(all.total).toBe(2);
+    expect(all.items.map((i) => i.tmdbId)).toEqual([1396, 603]);
+
+    const moviesSciFi = queryAvailableCatalog(url, {
+      type: 'movie',
+      genre: 'Sci-Fi',
+      minRating: 8,
+      q: 'matrix',
+    });
+    expect(moviesSciFi.total).toBe(1);
+    expect(moviesSciFi.items[0].title).toBe('The Matrix');
+    expect(moviesSciFi.items[0].posterPath).toBe('/matrix.jpg');
+
+    const paginated = queryAvailableCatalog(url, { page: 2, limit: 1, sort: 'rating' });
+    expect(paginated.total).toBe(2);
+    expect(paginated.totalPages).toBe(2);
+    expect(paginated.items).toHaveLength(1);
+    expect(paginated.items[0].tmdbId).toBe(603);
   });
 });

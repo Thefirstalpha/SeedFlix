@@ -17,9 +17,11 @@ import type {
 } from '../../../common/trackers';
 import type {
   AvailabilityBatchItemQuery,
+  AvailabilityCatalogItem,
   IndexerAvailabilitySummary,
 } from '../../../common/indexer';
-import { getAvailabilityBatch } from '../services/availabilityService';
+import { TMDB_IMAGE_BASE_URL, TMDB_POSTER_SIZE } from '../config/tmdb';
+import { getAvailabilityBatch, getAvailableCatalog } from '../services/availabilityService';
 import { Button } from '../components/ui/button';
 import { HomeSearchBar } from '../components/home/HomeSearchBar';
 import { HomeFiltersModal } from '../components/home/HomeFiltersModal';
@@ -50,6 +52,7 @@ export function Home() {
     yearFrom,
     yearTo,
     minRating,
+    availabilityFilter,
     filtersOpen,
     searchMultiItems,
     movieGenres,
@@ -80,6 +83,12 @@ export function Home() {
   const [watchedMap, setWatchedMap] = useState<TrackerWatchedMap>({ movies: [], series: [] });
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, IndexerAvailabilitySummary>>({});
   const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState(0);
+  const [availableCatalogItems, setAvailableCatalogItems] = useState<AvailabilityCatalogItem[]>([]);
+  const [availableCatalogPage, setAvailableCatalogPage] = useState(1);
+  const [availableCatalogTotalPages, setAvailableCatalogTotalPages] = useState(1);
+  const [availableCatalogTotal, setAvailableCatalogTotal] = useState(0);
+  const [isLoadingAvailableCatalog, setIsLoadingAvailableCatalog] = useState(false);
+  const [isLoadingMoreAvailableCatalog, setIsLoadingMoreAvailableCatalog] = useState(false);
 
   useEffect(() => {
     const handleAvailabilityUpdate = () => {
@@ -396,8 +405,9 @@ export function Home() {
     if (yearFrom) count += 1;
     if (yearTo) count += 1;
     if (minRating && minRating !== '0') count += 1;
+    if (availabilityFilter !== 'all') count += 1;
     return count;
-  }, [genreFilter, languageFilter, yearFrom, yearTo, minRating]);
+  }, [genreFilter, languageFilter, yearFrom, yearTo, minRating, availabilityFilter]);
 
   const resetFilters = () => {
     updateSearchState({
@@ -406,9 +416,11 @@ export function Home() {
       yearFrom: '',
       yearTo: '',
       minRating: '0',
+      availabilityFilter: 'all',
     });
   };
 
+  const isAvailableCatalogMode = availabilityFilter === 'available_only';
   const shouldShowSearchResults = Boolean(hasActiveSearch || isSearching);
   const isTrackerViewActive = trackerFilter !== 'none';
 
@@ -509,30 +521,136 @@ export function Home() {
     availabilityRefreshTick,
   ]);
 
+  useEffect(() => {
+    if (!isAvailableCatalogMode || isTrackerViewActive) {
+      return;
+    }
+
+    let isMounted = true;
+    setIsLoadingAvailableCatalog(true);
+    void getAvailableCatalog({
+      type: contentFilter,
+      page: 1,
+      limit: 24,
+      q: stableSearchQuery,
+      genre: genreFilter,
+      yearFrom,
+      yearTo,
+      minRating,
+    })
+      .then((res) => {
+        if (!isMounted) return;
+        setAvailableCatalogItems(res.items);
+        setAvailableCatalogPage(res.page);
+        setAvailableCatalogTotalPages(res.totalPages);
+        setAvailableCatalogTotal(res.total);
+      })
+      .catch((error) => {
+        console.error('Error loading available catalog:', error);
+        if (isMounted) {
+          setAvailableCatalogItems([]);
+          setAvailableCatalogTotal(0);
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingAvailableCatalog(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    isAvailableCatalogMode,
+    isTrackerViewActive,
+    contentFilter,
+    stableSearchQuery,
+    genreFilter,
+    yearFrom,
+    yearTo,
+    minRating,
+    availabilityRefreshTick,
+  ]);
+
+  const loadMoreAvailableCatalog = async () => {
+    if (isLoadingMoreAvailableCatalog || availableCatalogPage >= availableCatalogTotalPages) {
+      return;
+    }
+    const nextPage = availableCatalogPage + 1;
+    setIsLoadingMoreAvailableCatalog(true);
+    try {
+      const res = await getAvailableCatalog({
+        type: contentFilter,
+        page: nextPage,
+        limit: 24,
+        q: stableSearchQuery,
+        genre: genreFilter,
+        yearFrom,
+        yearTo,
+        minRating,
+      });
+      setAvailableCatalogItems((prev) => [...prev, ...res.items]);
+      setAvailableCatalogPage(res.page);
+      setAvailableCatalogTotalPages(res.totalPages);
+      setAvailableCatalogTotal(res.total);
+    } catch (error) {
+      console.error('Error loading more available catalog:', error);
+    } finally {
+      setIsLoadingMoreAvailableCatalog(false);
+    }
+  };
+
+  const availableCatalogGridItems: GridMediaItem[] = useMemo(
+    () =>
+      availableCatalogItems.map((item) => ({
+        type: item.type,
+        data: {
+          id: item.tmdbId,
+          title: item.title,
+          year: item.year,
+          rating: item.rating,
+          genre: item.genres[0] || (item.type === 'series' ? t('home.seriesBadge') : t('home.movieBadge')),
+          poster: item.posterPath ? `${TMDB_IMAGE_BASE_URL}/${TMDB_POSTER_SIZE}${item.posterPath}` : '',
+          isWatched:
+            item.type === 'movie'
+              ? watchedMovieSet.has(item.tmdbId)
+              : watchedSeriesSet.has(item.tmdbId),
+          availability: item.availability,
+        },
+      })),
+    [availableCatalogItems, watchedMovieSet, watchedSeriesSet, t],
+  );
+
+  const shouldHideUnavailable = availabilityFilter === 'hide_unavailable';
+
   const decoratedMovies = useMemo(
     () =>
-      recommendedMovies.map((m) => ({
-        ...m,
-        isWatched: watchedMovieSet.has(m.id),
-        availability: availabilityMap[`movie:${m.id}`],
-      })),
-    [recommendedMovies, watchedMovieSet, availabilityMap],
+      recommendedMovies
+        .map((m) => ({
+          ...m,
+          isWatched: watchedMovieSet.has(m.id),
+          availability: availabilityMap[`movie:${m.id}`],
+        }))
+        .filter((m) => !shouldHideUnavailable || m.availability?.status !== 'unavailable'),
+    [recommendedMovies, watchedMovieSet, availabilityMap, shouldHideUnavailable],
   );
 
   const decoratedSeries = useMemo(
     () =>
-      recommendedSeries.map((s) => ({
-        ...s,
-        isWatched: watchedSeriesSet.has(s.id),
-        availability: availabilityMap[`series:${s.id}`],
-      })),
-    [recommendedSeries, watchedSeriesSet, availabilityMap],
+      recommendedSeries
+        .map((s) => ({
+          ...s,
+          isWatched: watchedSeriesSet.has(s.id),
+          availability: availabilityMap[`series:${s.id}`],
+        }))
+        .filter((s) => !shouldHideUnavailable || s.availability?.status !== 'unavailable'),
+    [recommendedSeries, watchedSeriesSet, availabilityMap, shouldHideUnavailable],
   );
 
   // Search Results formatters
   const gridItems: GridMediaItem[] = useMemo(() => {
+    let base: GridMediaItem[];
     if (contentFilter === 'all') {
-      return searchMultiItems.map((item) => ({
+      base = searchMultiItems.map((item) => ({
         type: item.type,
         data: {
           ...item.data,
@@ -543,9 +661,8 @@ export function Home() {
           availability: availabilityMap[`${item.type}:${item.data.id}`],
         },
       }));
-    }
-    if (contentFilter === 'movie') {
-      return searchMovies.map((m) => ({
+    } else if (contentFilter === 'movie') {
+      base = searchMovies.map((m) => ({
         type: 'movie' as const,
         data: {
           ...m,
@@ -553,15 +670,20 @@ export function Home() {
           availability: availabilityMap[`movie:${m.id}`],
         },
       }));
+    } else {
+      base = searchSeries.map((s) => ({
+        type: 'series' as const,
+        data: {
+          ...s,
+          isWatched: watchedSeriesSet.has(s.id),
+          availability: availabilityMap[`series:${s.id}`],
+        },
+      }));
     }
-    return searchSeries.map((s) => ({
-      type: 'series' as const,
-      data: {
-        ...s,
-        isWatched: watchedSeriesSet.has(s.id),
-        availability: availabilityMap[`series:${s.id}`],
-      },
-    }));
+
+    return shouldHideUnavailable
+      ? base.filter((item) => item.data.availability?.status !== 'unavailable')
+      : base;
   }, [
     contentFilter,
     searchMultiItems,
@@ -570,6 +692,7 @@ export function Home() {
     watchedMovieSet,
     watchedSeriesSet,
     availabilityMap,
+    shouldHideUnavailable,
   ]);
 
   // Infinite scroll trigger for carousels
@@ -619,6 +742,8 @@ export function Home() {
         onYearToChange={(val) => updateSearchState({ yearTo: val })}
         minRating={minRating}
         onMinRatingChange={(val) => updateSearchState({ minRating: val })}
+        availabilityFilter={availabilityFilter}
+        onAvailabilityChange={(mode) => updateSearchState({ availabilityFilter: mode })}
         activeFilterCount={activeFilterCount}
         onResetFilters={resetFilters}
       />
@@ -659,7 +784,36 @@ export function Home() {
         </div>
       )}
 
-      {!isTrackerViewActive && shouldShowSearchResults && (
+      {!isTrackerViewActive && isAvailableCatalogMode && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-2xl font-semibold text-white">
+              {language === 'fr' ? 'Disponibles sur l’indexer' : 'Available on indexer'}
+              {!isLoadingAvailableCatalog && (
+                <span className="ml-2 text-sm font-normal text-white/50">
+                  ({availableCatalogTotal})
+                </span>
+              )}
+            </h3>
+          </div>
+          <MediaGridSection
+            items={availableCatalogGridItems}
+            viewMode={viewMode}
+            isLoading={isLoadingAvailableCatalog}
+            showTypeBadge={contentFilter === 'all'}
+            hasMore={availableCatalogPage < availableCatalogTotalPages}
+            onLoadMore={() => void loadMoreAvailableCatalog()}
+            isLoadingMore={isLoadingMoreAvailableCatalog}
+            emptyMessage={
+              language === 'fr'
+                ? 'Aucun média disponible en cache pour ces filtres'
+                : 'No cached available media matches these filters'
+            }
+          />
+        </div>
+      )}
+
+      {!isTrackerViewActive && !isAvailableCatalogMode && shouldShowSearchResults && (
         <MediaGridSection
           items={gridItems}
           viewMode={viewMode}
@@ -669,7 +823,7 @@ export function Home() {
         />
       )}
 
-      {!isTrackerViewActive && !shouldShowSearchResults && (
+      {!isTrackerViewActive && !isAvailableCatalogMode && !shouldShowSearchResults && (
         /* Popular Discovery Carousels */
         <div className="space-y-10">
           {showMovies && (

@@ -40,6 +40,28 @@ export interface AvailabilityBatchResponse {
   items: Record<string, IndexerAvailabilitySummary>;
 }
 
+export type AvailabilityFilterMode = 'all' | 'available_only' | 'hide_unavailable';
+
+export interface AvailabilityCatalogItem {
+  type: 'movie' | 'series';
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  year: number;
+  rating: number;
+  genres: string[];
+  availability: IndexerAvailabilitySummary;
+}
+
+export interface AvailabilityCatalogResponse {
+  ok: boolean;
+  items: AvailabilityCatalogItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 
 export interface WishlistMatchInfo {
   tmdbId: number;

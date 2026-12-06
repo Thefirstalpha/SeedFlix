@@ -3,6 +3,7 @@ import type { Movie } from '../types/movie';
 import type { Series } from '../types/series';
 import type { MultiSearchResultItem } from '../services/tmdbService';
 import type { TrackerProviderId } from '../../../common/trackers';
+import type { AvailabilityFilterMode } from '../../../common/indexer';
 
 export type TrackerFilterValue = 'none' | TrackerProviderId;
 
@@ -19,6 +20,7 @@ interface SearchState {
   yearFrom: string;
   yearTo: string;
   minRating: string;
+  availabilityFilter: AvailabilityFilterMode;
   filtersOpen: boolean;
 
   // Mixed multi search results
@@ -72,6 +74,7 @@ const DEFAULT_SEARCH_STATE: SearchState = {
   yearFrom: '',
   yearTo: '',
   minRating: '0',
+  availabilityFilter: 'all',
   filtersOpen: false,
 
   searchMultiItems: [],
