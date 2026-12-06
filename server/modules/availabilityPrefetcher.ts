@@ -184,12 +184,19 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
 
           const res = await prefetchDeepRssPage(user.id, mediaType, page);
           if (res.fetched === 0 && page > 1) {
+            const cappedMax = Math.max(1, page - 1);
             if (mediaType === 'movie') {
-              quota.maxMovieRssPage = Math.max(1, page - 1);
+              quota.maxMovieRssPage = cappedMax;
             } else {
-              quota.maxSeriesRssPage = Math.max(1, page - 1);
+              quota.maxSeriesRssPage = cappedMax;
             }
+            console.info(
+              `[Prefetch] Empty ${mediaType} RSS page ${page} for ${user.username}; capping max RSS page to ${cappedMax}`,
+            );
           }
+          console.info(
+            `[Prefetch] Deep RSS (${mediaType}, page=${page}, offset=${page * 100}) for ${user.username}: ${res.fetched} fetched, ${res.persisted} cached (${quota.dailyUsed}/${dailyLimit} today)`,
+          );
           processedCount += Math.max(1, res.persisted);
         } else {
           const candidate = wishlistCandidate || catalogCandidate;
@@ -206,11 +213,15 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
           } else {
             await searchSeriesIndexer(user.id, candidate.tmdbId, 100, 0);
           }
+          const sourceLabel = wishlistCandidate ? 'wishlist' : 'catalog';
+          console.info(
+            `[Prefetch] Checked ${sourceLabel} ${candidate.type}:${candidate.tmdbId} for ${user.username} (${quota.dailyUsed}/${dailyLimit} today)`,
+          );
           processedCount += 1;
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.debug(`Prefetch tick error (user ${user.username}): ${message}`);
+        console.warn(`[Prefetch] Tick failed for user ${user.username}: ${message}`);
       }
     }
 
@@ -229,6 +240,9 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
 
 export function startAvailabilityPrefetcher(): void {
   if (prefetchTimer) return;
+  console.info(
+    `[Prefetch] Background availability prefetcher started (tick every ${PREFETCH_TICK_MS / 1000}s)`,
+  );
   prefetchTimer = setInterval(() => {
     void runPrefetchTick();
   }, PREFETCH_TICK_MS);
@@ -239,5 +253,6 @@ export function stopAvailabilityPrefetcher(): void {
   if (prefetchTimer) {
     clearInterval(prefetchTimer);
     prefetchTimer = null;
+    console.info('[Prefetch] Background availability prefetcher stopped');
   }
 }
