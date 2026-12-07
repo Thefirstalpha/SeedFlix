@@ -28,11 +28,8 @@ interface ScopeQuotaState {
   lastRequestAtMs: number;
   lastPrefetchAt: string | null;
   preferRssDeepScan: boolean;
-  nextRssMediaType: 'movie' | 'series';
-  maxMovieRssPage: number;
-  maxSeriesRssPage: number;
-  visitedMovieRssPages: Set<number>;
-  visitedSeriesRssPages: Set<number>;
+  maxRssPageByKey: Map<string, number>;
+  visitedRssPagesByKey: Map<string, Set<number>>;
 }
 
 const quotaByScope = new Map<string, ScopeQuotaState>();
@@ -53,16 +50,17 @@ function getOrResetQuotaState(scope: string, now: Date = new Date()): ScopeQuota
       lastRequestAtMs: existing?.lastRequestAtMs ?? 0,
       lastPrefetchAt: existing?.lastPrefetchAt ?? null,
       preferRssDeepScan: existing?.preferRssDeepScan ?? true,
-      nextRssMediaType: existing?.nextRssMediaType ?? 'movie',
-      maxMovieRssPage: existing?.maxMovieRssPage ?? DEFAULT_MAX_RSS_PAGE,
-      maxSeriesRssPage: existing?.maxSeriesRssPage ?? DEFAULT_MAX_RSS_PAGE,
-      visitedMovieRssPages: existing?.visitedMovieRssPages ?? new Set<number>(),
-      visitedSeriesRssPages: existing?.visitedSeriesRssPages ?? new Set<number>(),
+      maxRssPageByKey: existing?.maxRssPageByKey ?? new Map<string, number>(),
+      visitedRssPagesByKey: existing?.visitedRssPagesByKey ?? new Map<string, Set<number>>(),
     };
     quotaByScope.set(scope, fresh);
     return fresh;
   }
   return existing;
+}
+
+export function pickRandomItem<T>(items: T[]): T {
+  return items[randomInt(0, items.length)];
 }
 
 export function pickRandomRssPage(visited: Set<number>, maxPage: number): number {
@@ -96,7 +94,20 @@ export function normalizePrefetchConfig(settings?: IndexerSettings | null) {
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.max(1, Math.round(rawLimit))
       : DEFAULT_DAILY_LIMIT;
-  return { enabled, intervalSeconds, dailyLimit };
+
+  const rawTypes = Array.isArray(settings?.prefetchMediaTypes)
+    ? settings.prefetchMediaTypes.filter(
+        (t): t is 'movie' | 'series' => t === 'movie' || t === 'series',
+      )
+    : [];
+  const mediaTypes: Array<'movie' | 'series'> =
+    rawTypes.length > 0 ? Array.from(new Set(rawTypes)) : ['movie', 'series'];
+
+  const searchKeywords = Array.isArray(settings?.prefetchSearchKeywords)
+    ? Array.from(new Set(settings.prefetchSearchKeywords.map((k) => k.trim()).filter(Boolean)))
+    : [];
+
+  return { enabled, intervalSeconds, dailyLimit, mediaTypes, searchKeywords };
 }
 
 export function getPrefetchQuotaStatus(
@@ -141,7 +152,8 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
         continue;
       }
 
-      const { intervalSeconds, dailyLimit } = normalizePrefetchConfig(settings);
+      const { intervalSeconds, dailyLimit, mediaTypes, searchKeywords } =
+        normalizePrefetchConfig(settings);
       const quota = getOrResetQuotaState(scope, now);
       const nowMs = now.getTime();
 
@@ -153,14 +165,17 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
       }
 
       const wishlist = await getWishlist(user.id).catch(() => []);
-      // Priority 1: Wishlist items not yet cached
+      // Priority 1: Wishlist items not yet cached (filtered by selected mediaTypes)
       const wishlistCandidate =
         wishlist.length > 0
-          ? pickNextPrefetchCandidate(settings.url, wishlist, nowMs, { wishlistOnly: true })
+          ? pickNextPrefetchCandidate(settings.url, wishlist, nowMs, {
+              wishlistOnly: true,
+              mediaTypes,
+            })
           : null;
       const catalogCandidate =
         !wishlistCandidate && !quota.preferRssDeepScan
-          ? pickNextPrefetchCandidate(settings.url, [], nowMs)
+          ? pickNextPrefetchCandidate(settings.url, [], nowMs, { mediaTypes })
           : null;
 
       // Decide between wishlist (always first), deep RSS page, or catalog 1-by-1 item
@@ -173,35 +188,35 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
 
       try {
         if (shouldRunDeepRss) {
-          const mediaType = quota.nextRssMediaType;
-          quota.nextRssMediaType = mediaType === 'movie' ? 'series' : 'movie';
+          const mediaType = pickRandomItem(mediaTypes);
+          const keyword = searchKeywords.length > 0 ? pickRandomItem(searchKeywords) : undefined;
           quota.preferRssDeepScan = false;
 
-          const visited =
-            mediaType === 'movie' ? quota.visitedMovieRssPages : quota.visitedSeriesRssPages;
-          const maxPage = mediaType === 'movie' ? quota.maxMovieRssPage : quota.maxSeriesRssPage;
+          const bucketKey = `${mediaType}:${keyword || ''}`;
+          let visited = quota.visitedRssPagesByKey.get(bucketKey);
+          if (!visited) {
+            visited = new Set<number>();
+            quota.visitedRssPagesByKey.set(bucketKey, visited);
+          }
+          const maxPage = quota.maxRssPageByKey.get(bucketKey) ?? DEFAULT_MAX_RSS_PAGE;
           const page = pickRandomRssPage(visited, maxPage);
 
-          const res = await prefetchDeepRssPage(user.id, mediaType, page);
+          const res = await prefetchDeepRssPage(user.id, mediaType, page, 100, keyword);
           if (res.fetched === 0 && page > 1) {
             const cappedMax = Math.max(1, page - 1);
-            if (mediaType === 'movie') {
-              quota.maxMovieRssPage = cappedMax;
-            } else {
-              quota.maxSeriesRssPage = cappedMax;
-            }
+            quota.maxRssPageByKey.set(bucketKey, cappedMax);
             console.info(
-              `[Prefetch] Empty ${mediaType} RSS page ${page} for ${user.username}; capping max RSS page to ${cappedMax}`,
+              `[Prefetch] Empty ${mediaType} RSS page ${page}${keyword ? ` (q="${keyword}")` : ''} for ${user.username}; capping max RSS page to ${cappedMax}`,
             );
           }
+          const queryPart = keyword ? `, q="${keyword}"` : '';
           console.info(
-            `[Prefetch] Deep RSS (${mediaType}, page=${page}, offset=${page * 100}) for ${user.username}: ${res.fetched} fetched, ${res.persisted} cached (${quota.dailyUsed}/${dailyLimit} today)`,
+            `[Prefetch] Deep RSS (${mediaType}${queryPart}, page=${page}, offset=${page * 100}) for ${user.username}: ${res.fetched} fetched, ${res.persisted} cached (${quota.dailyUsed}/${dailyLimit} today)`,
           );
           processedCount += Math.max(1, res.persisted);
         } else {
           const candidate = wishlistCandidate || catalogCandidate;
           if (!candidate) {
-            // Undo quota consumption if nothing was actually available to run
             quota.dailyUsed = Math.max(0, quota.dailyUsed - 1);
             continue;
           }

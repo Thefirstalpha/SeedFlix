@@ -73,6 +73,18 @@ router.post('/indexer/configure', async (req, res) => {
     prefetchEnabled: Boolean(req.body?.prefetchEnabled),
     prefetchIntervalSeconds: parseOptionalPositiveNumber(req.body?.prefetchIntervalSeconds),
     prefetchDailyLimit: parseOptionalPositiveNumber(req.body?.prefetchDailyLimit),
+    prefetchMediaTypes: Array.isArray(req.body?.prefetchMediaTypes)
+      ? Array.from(new Set<string>(req.body.prefetchMediaTypes.map(String))).filter(
+          (t): t is 'movie' | 'series' => t === 'movie' || t === 'series',
+        )
+      : ['movie', 'series'],
+    prefetchSearchKeywords: Array.isArray(req.body?.prefetchSearchKeywords)
+      ? Array.from(
+          new Set<string>(
+            req.body.prefetchSearchKeywords.map((k: unknown) => String(k).trim()).filter(Boolean),
+          ),
+        )
+      : [],
   };
   await configureIndexer(req.user.id, setting);
   res.status(200).json({ message: 'Indexer settings configured successfully' });

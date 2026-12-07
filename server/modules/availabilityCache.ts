@@ -839,11 +839,15 @@ export function pickNextPrefetchCandidate(
   indexerUrl: string | null | undefined,
   wishlistItems: Array<Pick<WishListItem, 'type' | 'tmdb'>> = [],
   nowMs: number = Date.now(),
-  options?: { wishlistOnly?: boolean },
+  options?: { wishlistOnly?: boolean; mediaTypes?: Array<'movie' | 'series'> },
 ): AvailabilityBatchItemQuery | null {
   const scope = computeIndexerScope(indexerUrl);
+  const allowedTypes = new Set<'movie' | 'series'>(
+    options?.mediaTypes && options.mediaTypes.length > 0 ? options.mediaTypes : ['movie', 'series'],
+  );
 
   for (const item of wishlistItems) {
+    if (!allowedTypes.has(item.type)) continue;
     if (needsCheck(scope, item.type, item.tmdb, nowMs)) {
       return { type: item.type, tmdbId: item.tmdb };
     }
@@ -856,9 +860,10 @@ export function pickNextPrefetchCandidate(
   const queue = prefetchQueues.get(scope);
   if (queue && queue.size > 0) {
     for (const key of Array.from(queue)) {
-      queue.delete(key);
       const [rawType, rawId] = key.split(':');
       const mediaType = rawType === 'series' ? 'series' : 'movie';
+      if (!allowedTypes.has(mediaType)) continue;
+      queue.delete(key);
       const tmdbId = Number(rawId);
       if (Number.isFinite(tmdbId) && tmdbId > 0 && needsCheck(scope, mediaType, tmdbId, nowMs)) {
         return { type: mediaType, tmdbId };
@@ -867,18 +872,35 @@ export function pickNextPrefetchCandidate(
   }
 
   const staleThresholdIso = new Date(nowMs - REVALIDATE_AVAILABLE_AFTER_MS).toISOString();
-  const staleRow = db
-    .prepare(
-      `
-      SELECT media_type, tmdb_id
-      FROM indexer_availability
-      WHERE indexer_scope = ? AND status = 'available' AND last_checked_at < ?
-      ORDER BY last_checked_at ASC
-      LIMIT 1
-      `,
-    )
-    .get(scope, staleThresholdIso) as
-    { media_type: 'movie' | 'series'; tmdb_id: number } | undefined;
+  let staleRow: { media_type: 'movie' | 'series'; tmdb_id: number } | undefined;
+  if (allowedTypes.size === 1) {
+    const onlyType = Array.from(allowedTypes)[0];
+    staleRow = db
+      .prepare(
+        `
+        SELECT media_type, tmdb_id
+        FROM indexer_availability
+        WHERE indexer_scope = ? AND status = 'available' AND media_type = ? AND last_checked_at < ?
+        ORDER BY last_checked_at ASC
+        LIMIT 1
+        `,
+      )
+      .get(scope, onlyType, staleThresholdIso) as
+      { media_type: 'movie' | 'series'; tmdb_id: number } | undefined;
+  } else {
+    staleRow = db
+      .prepare(
+        `
+        SELECT media_type, tmdb_id
+        FROM indexer_availability
+        WHERE indexer_scope = ? AND status = 'available' AND last_checked_at < ?
+        ORDER BY last_checked_at ASC
+        LIMIT 1
+        `,
+      )
+      .get(scope, staleThresholdIso) as
+      { media_type: 'movie' | 'series'; tmdb_id: number } | undefined;
+  }
 
   if (staleRow) {
     return { type: staleRow.media_type, tmdbId: Number(staleRow.tmdb_id) };

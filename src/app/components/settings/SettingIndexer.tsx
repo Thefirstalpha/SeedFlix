@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Database, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Database, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { SubmitEvent, useCallback, useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
@@ -32,6 +32,12 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
     const [prefetchEnabled, setPrefetchEnabled] = useState(false);
     const [prefetchIntervalSeconds, setPrefetchIntervalSeconds] = useState('60');
     const [prefetchDailyLimit, setPrefetchDailyLimit] = useState('100');
+    const [prefetchMediaTypes, setPrefetchMediaTypes] = useState<Array<'movie' | 'series'>>([
+        'movie',
+        'series',
+    ]);
+    const [prefetchSearchKeywords, setPrefetchSearchKeywords] = useState<string[]>([]);
+    const [prefetchKeywordInput, setPrefetchKeywordInput] = useState('');
     const [availabilityStats, setAvailabilityStats] = useState<AvailabilityStatsResponse | null>(null);
     const [isClearingCache, setIsClearingCache] = useState(false);
     const [indexerMessage, setIndexerMessage] = useState<string | null>(null);
@@ -77,6 +83,8 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
             prefetchEnabled,
             prefetchIntervalSeconds: parseOptionalNumber(prefetchIntervalSeconds),
             prefetchDailyLimit: parseOptionalNumber(prefetchDailyLimit),
+            prefetchMediaTypes,
+            prefetchSearchKeywords,
         };
         try {
             await configureIndexer(indexerSettings);
@@ -127,10 +135,49 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
                 setPrefetchDailyLimit(
                     data.prefetchDailyLimit ? String(data.prefetchDailyLimit) : '100',
                 );
+                if (Array.isArray(data.prefetchMediaTypes) && data.prefetchMediaTypes.length > 0) {
+                    setPrefetchMediaTypes(
+                        data.prefetchMediaTypes.filter(
+                            (item: unknown): item is 'movie' | 'series' =>
+                                item === 'movie' || item === 'series',
+                        ),
+                    );
+                } else {
+                    setPrefetchMediaTypes(['movie', 'series']);
+                }
+                setPrefetchSearchKeywords(
+                    Array.isArray(data.prefetchSearchKeywords)
+                        ? data.prefetchSearchKeywords.map(String).filter(Boolean)
+                        : [],
+                );
             }
         });
         void refreshStats();
     }, [t, refreshStats]);
+
+    const handleTogglePrefetchMediaType = (type: 'movie' | 'series') => {
+        setPrefetchMediaTypes((prev) => {
+            if (prev.includes(type)) {
+                if (prev.length === 1) return prev;
+                return prev.filter((item) => item !== type);
+            }
+            return [...prev, type];
+        });
+    };
+
+    const handleAddPrefetchKeyword = () => {
+        const parts = prefetchKeywordInput
+            .split(',')
+            .map((k) => k.trim())
+            .filter(Boolean);
+        if (parts.length === 0) return;
+        setPrefetchSearchKeywords((prev) => Array.from(new Set([...prev, ...parts])));
+        setPrefetchKeywordInput('');
+    };
+
+    const handleRemovePrefetchKeyword = (keyword: string) => {
+        setPrefetchSearchKeywords((prev) => prev.filter((item) => item !== keyword));
+    };
 
     const handleClearAvailabilityCache = async () => {
         setIsClearingCache(true);
@@ -407,36 +454,122 @@ export function SettingIndexer({ setup, onComplete }: Readonly<{ setup: boolean;
                             </div>
 
                             {prefetchEnabled && (
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="indexer-prefetch-interval">
-                                            {isFr
-                                                ? 'Intervalle minimum (secondes, min 15s)'
-                                                : 'Minimum interval (seconds, min 15s)'}
-                                        </Label>
-                                        <Input
-                                            id="indexer-prefetch-interval"
-                                            type="number"
-                                            min="15"
-                                            value={prefetchIntervalSeconds}
-                                            onChange={(e) => setPrefetchIntervalSeconds(e.target.value)}
-                                            className="bg-slate-900 border-white/10 text-white"
-                                        />
+                                <div className="space-y-4">
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="indexer-prefetch-interval">
+                                                {isFr
+                                                    ? 'Intervalle minimum (secondes, min 15s)'
+                                                    : 'Minimum interval (seconds, min 15s)'}
+                                            </Label>
+                                            <Input
+                                                id="indexer-prefetch-interval"
+                                                type="number"
+                                                min="15"
+                                                value={prefetchIntervalSeconds}
+                                                onChange={(e) => setPrefetchIntervalSeconds(e.target.value)}
+                                                className="bg-slate-900 border-white/10 text-white"
+                                            />
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="indexer-prefetch-daily">
+                                                {isFr
+                                                    ? 'Quota journalier max (requêtes / 24h)'
+                                                    : 'Daily max quota (requests / 24h)'}
+                                            </Label>
+                                            <Input
+                                                id="indexer-prefetch-daily"
+                                                type="number"
+                                                min="1"
+                                                value={prefetchDailyLimit}
+                                                onChange={(e) => setPrefetchDailyLimit(e.target.value)}
+                                                className="bg-slate-900 border-white/10 text-white"
+                                            />
+                                        </div>
                                     </div>
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="indexer-prefetch-daily">
+
+                                    <div className="space-y-2 border-t border-white/10 pt-3">
+                                        <span className="block text-sm font-medium text-white">
+                                            {isFr ? 'Catégories à pré-fetcher' : 'Categories to pre-fetch'}
+                                        </span>
+                                        <div className="flex flex-wrap gap-4">
+                                            <label className="inline-flex items-center gap-2 text-sm text-white/85 cursor-pointer select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={prefetchMediaTypes.includes('movie')}
+                                                    onChange={() => handleTogglePrefetchMediaType('movie')}
+                                                    className="h-4 w-4 rounded border-white/25 bg-slate-900 text-blue-500"
+                                                />
+                                                <span>{isFr ? 'Films' : 'Movies'}</span>
+                                            </label>
+                                            <label className="inline-flex items-center gap-2 text-sm text-white/85 cursor-pointer select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={prefetchMediaTypes.includes('series')}
+                                                    onChange={() => handleTogglePrefetchMediaType('series')}
+                                                    className="h-4 w-4 rounded border-white/25 bg-slate-900 text-blue-500"
+                                                />
+                                                <span>{isFr ? 'Séries' : 'Series'}</span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2 border-t border-white/10 pt-3">
+                                        <Label htmlFor="indexer-prefetch-keyword">
                                             {isFr
-                                                ? 'Quota journalier max (requêtes / 24h)'
-                                                : 'Daily max quota (requests / 24h)'}
+                                                ? 'Mots-clés / Tags de recherche (optionnel)'
+                                                : 'Search keywords / tags (optional)'}
                                         </Label>
-                                        <Input
-                                            id="indexer-prefetch-daily"
-                                            type="number"
-                                            min="1"
-                                            value={prefetchDailyLimit}
-                                            onChange={(e) => setPrefetchDailyLimit(e.target.value)}
-                                            className="bg-slate-900 border-white/10 text-white"
-                                        />
+                                        <p className="text-xs text-white/55">
+                                            {isFr
+                                                ? 'Laissez vide pour parcourir tout le flux RSS, ou ajoutez des mots-clés (ex. 2026, 4K, VFF) : le pré-fetch en tirera un aléatoirement à chaque cycle.'
+                                                : 'Leave empty to scan the full RSS feed, or add keywords (e.g. 2026, 4K, VFF): pre-fetch will pick one at random each cycle.'}
+                                        </p>
+                                        <div className="flex gap-2">
+                                            <Input
+                                                id="indexer-prefetch-keyword"
+                                                placeholder={isFr ? 'Ex. 2026' : 'e.g. 2026'}
+                                                value={prefetchKeywordInput}
+                                                onChange={(e) => setPrefetchKeywordInput(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleAddPrefetchKeyword();
+                                                    }
+                                                }}
+                                                className="bg-slate-900 border-white/10 text-white"
+                                            />
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={handleAddPrefetchKeyword}
+                                                className="border-white/15 bg-white/5 text-white hover:bg-white/10 gap-1.5 shrink-0"
+                                            >
+                                                <Plus className="w-4 h-4" />
+                                                {isFr ? 'Ajouter' : 'Add'}
+                                            </Button>
+                                        </div>
+
+                                        {prefetchSearchKeywords.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                                {prefetchSearchKeywords.map((kw) => (
+                                                    <span
+                                                        key={kw}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-blue-400/40 bg-blue-500/15 text-xs text-blue-100"
+                                                    >
+                                                        <span>{kw}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemovePrefetchKeyword(kw)}
+                                                            aria-label={isFr ? `Retirer ${kw}` : `Remove ${kw}`}
+                                                            className="text-blue-200/70 hover:text-white transition-colors"
+                                                        >
+                                                            <X className="w-3 h-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             )}

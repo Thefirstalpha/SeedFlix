@@ -71,11 +71,15 @@ export async function rssTorznab(
   type: 'movie' | 'tvsearch',
   limit = 100,
   offset = 0,
+  query?: string,
 ) {
   let params: Record<string, string> = {
     t: type,
     limit: String(limit),
     offset: String(Math.max(0, Number(offset) || 0)),
   };
+  if (query && query.trim()) {
+    params['q'] = query.trim();
+  }
   return await runTorznabQuery(settings, params);
 }

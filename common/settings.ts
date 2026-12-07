@@ -21,6 +21,8 @@ export interface IndexerSettings {
     prefetchEnabled?: boolean;
     prefetchIntervalSeconds?: number | null;
     prefetchDailyLimit?: number | null;
+    prefetchMediaTypes?: Array<'movie' | 'series'>;
+    prefetchSearchKeywords?: string[];
 }
 
 
