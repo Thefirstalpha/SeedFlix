@@ -302,14 +302,31 @@ export function Home() {
     }
   }, [showSeries, selectedSeriesGenreId, yearStart, yearEnd, ratingThreshold, selectedOriginalLanguageCode, language, updateSearchState]);
 
+  const popularFetchIdRef = useRef(0);
+  const hasRecommendationsRef = useRef(
+    recommendedMovies.length > 0 || recommendedSeries.length > 0,
+  );
+  hasRecommendationsRef.current =
+    recommendedMovies.length > 0 || recommendedSeries.length > 0;
+  const isLoadingInitialRef = useRef(isLoadingInitial);
+  isLoadingInitialRef.current = isLoadingInitial;
+
   // Initial & popular recommendations reload
   useEffect(() => {
-    if (hasTypedSearch || hasActiveSearch) return;
-    if (popularCacheKey === popularRequestKey && (recommendedMovies.length > 0 || recommendedSeries.length > 0)) {
+    if (hasTypedSearch || hasActiveSearch) {
+      if (isLoadingInitialRef.current) {
+        updateSearchState({ isLoadingInitial: false });
+      }
+      return;
+    }
+    if (popularCacheKey === popularRequestKey && hasRecommendationsRef.current) {
+      if (isLoadingInitialRef.current) {
+        updateSearchState({ isLoadingInitial: false });
+      }
       return;
     }
 
-    let isMounted = true;
+    const fetchId = ++popularFetchIdRef.current;
     updateSearchState({
       isLoadingInitial: true,
       movieCarouselScrollLeft: 0,
@@ -320,18 +337,24 @@ export function Home() {
       showMovies ? loadMovieRecommendations(1, false) : Promise.resolve(),
       showSeries ? loadSeriesRecommendations(1, false) : Promise.resolve(),
     ]).finally(() => {
-      if (isMounted) {
+      if (popularFetchIdRef.current === fetchId) {
         updateSearchState({
           isLoadingInitial: false,
           popularCacheKey: popularRequestKey,
         });
       }
     });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [hasTypedSearch, hasActiveSearch, popularCacheKey, popularRequestKey, showMovies, showSeries, loadMovieRecommendations, loadSeriesRecommendations, updateSearchState, recommendedMovies.length, recommendedSeries.length]);
+  }, [
+    hasTypedSearch,
+    hasActiveSearch,
+    popularCacheKey,
+    popularRequestKey,
+    showMovies,
+    showSeries,
+    loadMovieRecommendations,
+    loadSeriesRecommendations,
+    updateSearchState,
+  ]);
 
   // Execute Search
   useEffect(() => {
