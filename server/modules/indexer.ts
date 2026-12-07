@@ -196,6 +196,14 @@ export function getIndexerSettings(userId: number): IndexerSettings | null {
       raw.prefetchDailyLimit !== undefined && raw.prefetchDailyLimit !== null
         ? Number(raw.prefetchDailyLimit)
         : null,
+    prefetchMediaTypes: Array.isArray(raw.prefetchMediaTypes)
+      ? raw.prefetchMediaTypes
+          .map(String)
+          .filter((t): t is 'movie' | 'series' => t === 'movie' || t === 'series')
+      : ['movie', 'series'],
+    prefetchSearchKeywords: Array.isArray(raw.prefetchSearchKeywords)
+      ? raw.prefetchSearchKeywords.map((k) => String(k).trim()).filter(Boolean)
+      : [],
   };
 }
 
@@ -448,13 +456,14 @@ export async function getLastSeries(
   userId: number,
   limit = 100,
   offset = 0,
+  query?: string,
 ): Promise<IndexerSeriesResult[]> {
   const settings = getIndexerSettings(userId);
   if (!settings) {
     throw new ErrorCode('Indexer settings not found');
   }
 
-  const response = await rssTorznab(settings, 'tvsearch', limit, offset);
+  const response = await rssTorznab(settings, 'tvsearch', limit, offset, query);
   return await parseSeriesIndexerResponse(response);
 }
 
@@ -462,13 +471,14 @@ export async function getLastMovies(
   userId: number,
   limit = 100,
   offset = 0,
+  query?: string,
 ): Promise<IndexerMovieResult[]> {
   const settings = getIndexerSettings(userId);
   if (!settings) {
     throw new ErrorCode('Indexer settings not found');
   }
 
-  const response = await rssTorznab(settings, 'movie', limit, offset);
+  const response = await rssTorznab(settings, 'movie', limit, offset, query);
   return await parseMovieIndexerResponse(response);
 }
 
@@ -1297,6 +1307,7 @@ export async function prefetchDeepRssPage(
   mediaType: 'movie' | 'series',
   page: number,
   limit = 100,
+  query?: string,
 ): Promise<{ fetched: number; persisted: number }> {
   const settings = getIndexerSettings(userId);
   if (!settings?.url) {
@@ -1306,8 +1317,8 @@ export async function prefetchDeepRssPage(
   const offset = Math.max(1, page) * limit;
   const items =
     mediaType === 'movie'
-      ? await getLastMovies(userId, limit, offset)
-      : await getLastSeries(userId, limit, offset);
+      ? await getLastMovies(userId, limit, offset, query)
+      : await getLastSeries(userId, limit, offset, query);
 
   const persisted = await syncRssItemsToAvailabilityCache(settings.url, mediaType, items);
   return { fetched: items.length, persisted };

@@ -69,6 +69,14 @@ function normalizeUserIndexerSettings(raw: any): User['settings']['indexer'] {
     prefetchEnabled: Boolean(raw.prefetchEnabled),
     prefetchIntervalSeconds: parseOptionalPositiveNumber(raw.prefetchIntervalSeconds),
     prefetchDailyLimit: parseOptionalPositiveNumber(raw.prefetchDailyLimit),
+    prefetchMediaTypes: Array.isArray(raw.prefetchMediaTypes)
+      ? raw.prefetchMediaTypes
+          .map(String)
+          .filter((t: string): t is 'movie' | 'series' => t === 'movie' || t === 'series')
+      : ['movie', 'series'],
+    prefetchSearchKeywords: Array.isArray(raw.prefetchSearchKeywords)
+      ? raw.prefetchSearchKeywords.map((k: unknown) => String(k).trim()).filter(Boolean)
+      : [],
   };
 }
 

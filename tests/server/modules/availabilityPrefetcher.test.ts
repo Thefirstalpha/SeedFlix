@@ -48,6 +48,8 @@ describe('availabilityPrefetcher module', () => {
       enabled: false,
       intervalSeconds: 60,
       dailyLimit: 100,
+      mediaTypes: ['movie', 'series'],
+      searchKeywords: [],
     });
     expect(
       normalizePrefetchConfig({
@@ -63,6 +65,25 @@ describe('availabilityPrefetcher module', () => {
       enabled: true,
       intervalSeconds: 15,
       dailyLimit: 25,
+      mediaTypes: ['movie', 'series'],
+      searchKeywords: [],
+    });
+    expect(
+      normalizePrefetchConfig({
+        url: 'https://idx.test',
+        token: 't',
+        qualities: [],
+        languages: [],
+        prefetchEnabled: true,
+        prefetchMediaTypes: ['series'],
+        prefetchSearchKeywords: [' 2026 ', '4K', '2026', ''],
+      }),
+    ).toEqual({
+      enabled: true,
+      intervalSeconds: 60,
+      dailyLimit: 100,
+      mediaTypes: ['series'],
+      searchKeywords: ['2026', '4K'],
     });
   });
 
@@ -140,8 +161,10 @@ describe('availabilityPrefetcher module', () => {
     expect(processed1).toBeGreaterThanOrEqual(1);
     expect(indexerModule.prefetchDeepRssPage).toHaveBeenCalledWith(
       user.id,
-      'movie',
+      expect.stringMatching(/^(movie|series)$/),
       expect.any(Number),
+      100,
+      undefined,
     );
 
     // Too soon (10s < 30s interval)
@@ -204,5 +227,50 @@ describe('availabilityPrefetcher module', () => {
     startAvailabilityPrefetcher();
     startAvailabilityPrefetcher(); // idempotent
     stopAvailabilityPrefetcher();
+  });
+
+  it('respects selected mediaTypes and searchKeywords in runPrefetchTick and candidate selection', async () => {
+    const { user } = createUser('prefuser_filtered');
+    const url = 'https://idx.test';
+    const indexerSettings = {
+      url,
+      token: 'tok',
+      qualities: [],
+      languages: [],
+      prefetchEnabled: true,
+      prefetchIntervalSeconds: 15,
+      prefetchDailyLimit: 100,
+      prefetchMediaTypes: ['series' as const],
+      prefetchSearchKeywords: ['2026', '4K'],
+    };
+    writeStore('indexer', user.id, indexerSettings);
+    user.settings.indexer = indexerSettings;
+    updateUser(user);
+
+    enqueuePrefetchCandidates(url, [
+      { type: 'movie', tmdbId: 1001 },
+      { type: 'series', tmdbId: 2002 },
+    ]);
+
+    expect(pickNextPrefetchCandidate(url, [], Date.now(), { mediaTypes: ['series'] })).toEqual({
+      type: 'series',
+      tmdbId: 2002,
+    });
+
+    enqueuePrefetchCandidates(url, [{ type: 'series', tmdbId: 2002 }]);
+    vi.clearAllMocks();
+
+    const processed1 = await runPrefetchTick(new Date('2026-06-16T10:00:00.000Z'));
+    const processed2 = await runPrefetchTick(new Date('2026-06-16T10:00:20.000Z'));
+    expect(processed1 + processed2).toBeGreaterThanOrEqual(2);
+    expect(indexerModule.prefetchDeepRssPage).toHaveBeenCalledWith(
+      user.id,
+      'series',
+      expect.any(Number),
+      100,
+      expect.stringMatching(/^(2026|4K)$/),
+    );
+    expect(indexerModule.searchSeriesIndexer).toHaveBeenCalled();
+    expect(indexerModule.searchMovieIndexer).not.toHaveBeenCalled();
   });
 });

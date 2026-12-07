@@ -1125,6 +1125,7 @@ describe('indexer module', () => {
         'movie',
         100,
         300,
+        undefined,
       );
     });
   });
