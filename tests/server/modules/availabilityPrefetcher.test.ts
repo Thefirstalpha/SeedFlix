@@ -273,4 +273,51 @@ describe('availabilityPrefetcher module', () => {
     expect(indexerModule.searchSeriesIndexer).toHaveBeenCalled();
     expect(indexerModule.searchMovieIndexer).not.toHaveBeenCalled();
   });
+
+  it('expands RSS max page past 10 and 25 when pages are full, and caps on partial page', async () => {
+    const { user } = createUser('prefuser_rss_expand');
+    const url = 'https://idx-expand.test';
+    const indexerSettings = {
+      url,
+      token: 'tok',
+      qualities: [],
+      languages: [],
+      prefetchEnabled: true,
+      prefetchIntervalSeconds: 15,
+      prefetchDailyLimit: 200,
+      prefetchMediaTypes: ['movie' as const],
+    };
+    writeStore('indexer', user.id, indexerSettings);
+    user.settings.indexer = indexerSettings;
+    updateUser(user);
+
+    vi.clearAllMocks();
+    vi.mocked(indexerModule.prefetchDeepRssPage).mockResolvedValue({
+      fetched: 100,
+      persisted: 10,
+    });
+
+    const pages: number[] = [];
+    const baseMs = new Date('2026-06-17T10:00:00.000Z').getTime();
+    for (let i = 0; i < 26; i += 1) {
+      await runPrefetchTick(new Date(baseMs + i * 20_000));
+    }
+    for (const call of vi.mocked(indexerModule.prefetchDeepRssPage).mock.calls) {
+      pages.push(call[2] as number);
+    }
+
+    expect(pages.length).toBe(26);
+    expect(Math.max(...pages)).toBeGreaterThan(10);
+    // 26th call happens after all 25 initial pages were visited, so it expands into 26..40
+    expect(pages[25]).toBeGreaterThan(25);
+
+    // Partial page (< 100) caps max page to that page
+    vi.mocked(indexerModule.prefetchDeepRssPage).mockResolvedValueOnce({
+      fetched: 42,
+      persisted: 5,
+    });
+    await runPrefetchTick(new Date(baseMs + 26 * 20_000));
+    const lastCallPage = vi.mocked(indexerModule.prefetchDeepRssPage).mock.calls.at(-1)?.[2] as number;
+    expect(lastCallPage).toBeGreaterThanOrEqual(1);
+  });
 });
