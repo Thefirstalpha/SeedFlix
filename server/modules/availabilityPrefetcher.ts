@@ -20,7 +20,9 @@ const PREFETCH_TICK_MS = 15_000;
 const DEFAULT_INTERVAL_SECONDS = 60;
 const MIN_INTERVAL_SECONDS = 15;
 const DEFAULT_DAILY_LIMIT = 100;
-const DEFAULT_MAX_RSS_PAGE = 10;
+const DEFAULT_MAX_RSS_PAGE = 25;
+const RSS_PAGE_EXPAND_STEP = 15;
+const MAX_RSS_PAGE_CAP = 100;
 
 interface ScopeQuotaState {
   dayKey: string;
@@ -29,6 +31,7 @@ interface ScopeQuotaState {
   lastPrefetchAt: string | null;
   preferRssDeepScan: boolean;
   maxRssPageByKey: Map<string, number>;
+  rssEndReachedByKey: Set<string>;
   visitedRssPagesByKey: Map<string, Set<number>>;
 }
 
@@ -51,6 +54,7 @@ function getOrResetQuotaState(scope: string, now: Date = new Date()): ScopeQuota
       lastPrefetchAt: existing?.lastPrefetchAt ?? null,
       preferRssDeepScan: existing?.preferRssDeepScan ?? true,
       maxRssPageByKey: existing?.maxRssPageByKey ?? new Map<string, number>(),
+      rssEndReachedByKey: existing?.rssEndReachedByKey ?? new Set<string>(),
       visitedRssPagesByKey: existing?.visitedRssPagesByKey ?? new Map<string, Set<number>>(),
     };
     quotaByScope.set(scope, fresh);
@@ -205,8 +209,24 @@ export async function runPrefetchTick(now: Date = new Date()): Promise<number> {
           if (res.fetched === 0 && page > 1) {
             const cappedMax = Math.max(1, page - 1);
             quota.maxRssPageByKey.set(bucketKey, cappedMax);
+            quota.rssEndReachedByKey.add(bucketKey);
             console.info(
               `[Prefetch] Empty ${mediaType} RSS page ${page}${keyword ? ` (q="${keyword}")` : ''} for ${user.username}; capping max RSS page to ${cappedMax}`,
+            );
+          } else if (res.fetched > 0 && res.fetched < 100) {
+            quota.maxRssPageByKey.set(bucketKey, page);
+            quota.rssEndReachedByKey.add(bucketKey);
+          } else if (
+            res.fetched >= 100 &&
+            maxPage < MAX_RSS_PAGE_CAP &&
+            (page === maxPage ||
+              (visited.size >= maxPage && !quota.rssEndReachedByKey.has(bucketKey)))
+          ) {
+            const nextMax = Math.min(MAX_RSS_PAGE_CAP, maxPage + RSS_PAGE_EXPAND_STEP);
+            quota.maxRssPageByKey.set(bucketKey, nextMax);
+            quota.rssEndReachedByKey.delete(bucketKey);
+            console.info(
+              `[Prefetch] Full ${mediaType} RSS page ${page}${keyword ? ` (q="${keyword}")` : ''} for ${user.username}; expanding max RSS page to ${nextMax}`,
             );
           }
           const queryPart = keyword ? `, q="${keyword}"` : '';
