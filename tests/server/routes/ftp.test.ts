@@ -550,4 +550,103 @@ describe('Route: /api/ftp', () => {
     expect(resInfo.body.size).toBeNull();
     expect(resInfo.body.lastModified).toBeNull();
   });
+
+  it('should configure local storage and reject empty local rootFolder', async () => {
+    const { user } = createUser('localStorageUser');
+    const cookie = createSessionCookie(user.id);
+
+    const resMissing = await request(app)
+      .post('/api/ftp/configure')
+      .set('Cookie', cookie)
+      .send({ protocol: 'local', rootFolder: '' });
+    expect(resMissing.status).toBe(400);
+
+    mockedTestWithSettings.mockResolvedValueOnce({ ok: true });
+    mockedConfigure.mockResolvedValueOnce(undefined);
+
+    const resOk = await request(app)
+      .post('/api/ftp/configure')
+      .set('Cookie', cookie)
+      .send({ protocol: 'local', rootFolder: '/mnt/media', storageLimit: 500 });
+
+    expect(resOk.status).toBe(200);
+    expect(mockedConfigure).toHaveBeenCalledWith(
+      user.id,
+      expect.objectContaining({
+        protocol: 'local',
+        host: '',
+        rootFolder: '/mnt/media',
+        storageLimit: 500,
+      }),
+    );
+  });
+
+  it('should configure SFTP, preserve private key/passphrase, and redact secrets on GET /api/ftp/config', async () => {
+    const { user } = createUser('sftpUser');
+    const cookie = createSessionCookie(user.id);
+
+    mockedGetSettings.mockReturnValueOnce({
+      protocol: 'sftp',
+      host: 'sftp.example.com',
+      port: 22,
+      secure: false,
+      authRequired: true,
+      username: 'sshuser',
+      password: 'secret-password',
+      privateKey: '-----BEGIN OPENSSH PRIVATE KEY-----\nkey',
+      passphrase: 'secret-passphrase',
+      rootFolder: '/srv',
+      storageLimit: null,
+    });
+
+    const resGet = await request(app).get('/api/ftp/config').set('Cookie', cookie);
+    expect(resGet.status).toBe(200);
+    expect(resGet.body.config.protocol).toBe('sftp');
+    expect(resGet.body.config.password).toBeUndefined();
+    expect(resGet.body.config.privateKey).toBeUndefined();
+    expect(resGet.body.config.passphrase).toBeUndefined();
+    expect(resGet.body.config.hasPassword).toBe(true);
+    expect(resGet.body.config.hasPrivateKey).toBe(true);
+    expect(resGet.body.config.hasPassphrase).toBe(true);
+
+    mockedGetSettings.mockReturnValueOnce({
+      protocol: 'sftp',
+      host: 'sftp.example.com',
+      port: 22,
+      secure: false,
+      authRequired: true,
+      username: 'sshuser',
+      password: '',
+      privateKey: 'EXISTING_KEY',
+      passphrase: 'EXISTING_PASSPHRASE',
+      rootFolder: '/srv',
+      storageLimit: null,
+    });
+    mockedTestWithSettings.mockResolvedValueOnce({ ok: true });
+    mockedConfigure.mockResolvedValueOnce(undefined);
+
+    const resPreserve = await request(app)
+      .post('/api/ftp/configure')
+      .set('Cookie', cookie)
+      .send({
+        protocol: 'sftp',
+        host: 'sftp.example.com',
+        port: 22,
+        username: 'sshuser',
+        privateKey: '',
+        passphrase: '',
+        rootFolder: '/srv/media',
+      });
+
+    expect(resPreserve.status).toBe(200);
+    expect(mockedConfigure).toHaveBeenCalledWith(
+      user.id,
+      expect.objectContaining({
+        protocol: 'sftp',
+        privateKey: 'EXISTING_KEY',
+        passphrase: 'EXISTING_PASSPHRASE',
+        rootFolder: '/srv/media',
+      }),
+    );
+  });
 });

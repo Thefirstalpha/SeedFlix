@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authentication } from '../modules/auth';
-import { FtpSettings } from '../../common/settings';
+import { FtpSettings, StorageProtocol } from '../../common/settings';
 import {
   configureFtp,
   downloadToStream,
@@ -24,15 +24,35 @@ import {
 const router = Router();
 router.use(authentication);
 
+function parseProtocol(raw: unknown): StorageProtocol {
+  if (raw === 'sftp' || raw === 'local') return raw;
+  return 'ftp';
+}
+
+function isSecretPlaceholder(value: string): boolean {
+  return !value || value === '***********' || value.includes('•');
+}
+
 // ─── Config ──────────────────────────────────────────────────────────────────
 
 router.get('/ftp/config', (req, res) => {
   try {
     const settings = getFtpSettings(req.user.id);
     const hasPassword = Boolean(settings.password && settings.password.trim().length > 0);
-    // Ne pas exposer le mot de passe
-    const { password: _pw, ...safe } = settings;
-    res.json({ ok: true, config: { ...safe, hasPassword } });
+    const hasPrivateKey = Boolean(settings.privateKey && settings.privateKey.trim().length > 0);
+    const hasPassphrase = Boolean(settings.passphrase && settings.passphrase.trim().length > 0);
+    // Ne pas exposer les secrets
+    const { password: _pw, privateKey: _pk, passphrase: _pp, ...safe } = settings;
+    res.json({
+      ok: true,
+      config: {
+        ...safe,
+        protocol: settings.protocol || 'ftp',
+        hasPassword,
+        hasPrivateKey,
+        hasPassphrase,
+      },
+    });
   } catch {
     res.json({ ok: true, config: null });
   }
@@ -50,30 +70,110 @@ router.post('/ftp/configure', async (req, res) => {
     // Not yet configured
   }
 
-  const authRequired = Boolean(req.body?.authRequired || false);
-  const incomingPassword = req.body?.password !== undefined ? String(req.body.password).trim() : '';
-  const password =
-    authRequired &&
-    (!incomingPassword || incomingPassword === '***********' || incomingPassword.includes('•'))
+  const protocol = parseProtocol(req.body?.protocol);
+  const storageLimit =
+    req.body?.storageLimit !== undefined &&
+    req.body?.storageLimit !== null &&
+    req.body?.storageLimit !== ''
+      ? Number(req.body.storageLimit)
+      : null;
+
+  let setting: FtpSettings;
+
+  if (protocol === 'local') {
+    const rootFolder = String(req.body?.rootFolder || '').trim();
+    if (!rootFolder) {
+      res.status(400).json({
+        ok: false,
+        error: 'Le dossier racine local est requis.',
+      });
+      return;
+    }
+    setting = {
+      protocol: 'local',
+      host: '',
+      port: 0,
+      secure: false,
+      authRequired: false,
+      username: undefined,
+      password: undefined,
+      privateKey: undefined,
+      passphrase: undefined,
+      rootFolder,
+      storageLimit,
+    };
+  } else if (protocol === 'sftp') {
+    const incomingPassword =
+      req.body?.password !== undefined ? String(req.body.password).trim() : '';
+    const password = isSecretPlaceholder(incomingPassword)
       ? currentSettings?.password || ''
       : incomingPassword;
 
-  const setting: FtpSettings = {
-    host: String(req.body?.host || '').trim(),
-    port: Number(req.body?.port || 21),
-    secure: Boolean(req.body?.secure || false),
-    authRequired,
-    username:
-      req.body?.username !== undefined ? String(req.body?.username || '').trim() : undefined,
-    password: authRequired ? password : undefined,
-    rootFolder: String(req.body?.rootFolder || '/').trim(),
-    storageLimit: req.body?.storageLimit !== undefined ? Number(req.body?.storageLimit) : null,
-  };
-  const test = await testFtpConnectionWithSettings(setting);
+    const clearPrivateKey = Boolean(req.body?.clearPrivateKey);
+    const incomingPrivateKey =
+      req.body?.privateKey !== undefined ? String(req.body.privateKey).trim() : '';
+    const privateKey = clearPrivateKey
+      ? undefined
+      : isSecretPlaceholder(incomingPrivateKey)
+        ? currentSettings?.privateKey || undefined
+        : incomingPrivateKey;
+
+    const incomingPassphrase =
+      req.body?.passphrase !== undefined ? String(req.body.passphrase).trim() : '';
+    const passphrase = clearPrivateKey
+      ? undefined
+      : isSecretPlaceholder(incomingPassphrase)
+        ? currentSettings?.passphrase || undefined
+        : incomingPassphrase;
+
+    setting = {
+      protocol: 'sftp',
+      host: String(req.body?.host || '').trim(),
+      port: Number(req.body?.port || 22),
+      secure: false,
+      authRequired: true,
+      username:
+        req.body?.username !== undefined ? String(req.body?.username || '').trim() : undefined,
+      password: password || undefined,
+      privateKey,
+      passphrase,
+      rootFolder: String(req.body?.rootFolder || '/').trim(),
+      storageLimit,
+    };
+  } else {
+    const authRequired = Boolean(req.body?.authRequired || false);
+    const incomingPassword =
+      req.body?.password !== undefined ? String(req.body.password).trim() : '';
+    const password =
+      authRequired && isSecretPlaceholder(incomingPassword)
+        ? currentSettings?.password || ''
+        : incomingPassword;
+
+    setting = {
+      protocol: 'ftp',
+      host: String(req.body?.host || '').trim(),
+      port: Number(req.body?.port || 21),
+      secure: Boolean(req.body?.secure || false),
+      authRequired,
+      username:
+        req.body?.username !== undefined ? String(req.body?.username || '').trim() : undefined,
+      password: authRequired ? password : undefined,
+      rootFolder: String(req.body?.rootFolder || '/').trim(),
+      storageLimit,
+    };
+  }
+
+  let test: { ok: boolean; error?: string };
+  try {
+    test = await testFtpConnectionWithSettings(setting);
+  } catch (err: any) {
+    test = { ok: false, error: err.message };
+  }
+
   if (!test.ok) {
     res.status(400).json({
       ok: false,
-      error: test.error || 'Connexion FTP échouée, configuration non sauvegardée.',
+      error: test.error || 'Connexion au stockage échouée, configuration non sauvegardée.',
     });
     return;
   }
