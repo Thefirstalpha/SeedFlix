@@ -25,6 +25,15 @@ interface NavigationProps {
   onLogout: () => void;
 }
 
+function hasStorageConfigured(user: ReturnType<typeof useAuth>['user']): boolean {
+  const ftp = user?.settings?.ftp;
+  if (!ftp) return false;
+  if (ftp.protocol === 'local') {
+    return Boolean(ftp.rootFolder?.trim());
+  }
+  return Boolean(ftp.host?.trim());
+}
+
 function DesktopNav({
   downloadsCount,
   wishlistCount,
@@ -55,7 +64,7 @@ function DesktopNav({
         )}
       </Link>
 
-      {user?.settings?.ftp?.host && (
+      {hasStorageConfigured(user) && (
         <Link
           to="/files"
           className="flex items-center gap-2 px-3 py-2 lg:px-4 rounded-lg bg-white/5 hover:bg-white/10 transition-colors border border-white/10"
@@ -187,7 +196,7 @@ function MobileNav({
                   </Link>
                 </SheetClose>
 
-                {user?.settings?.ftp?.host && (
+                {hasStorageConfigured(user) && (
                   <SheetClose asChild>
                     <Link
                       to="/files"

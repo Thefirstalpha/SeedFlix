@@ -141,15 +141,18 @@ function renderBrowseContent(
 function MoveDialog({
     selectedNames,
     currentPath,
+    rootFolder,
     onMove,
     onClose,
 }: Readonly<{
     selectedNames: string[];
     currentPath: string;
+    rootFolder: string;
     onMove: (dest: string) => Promise<void>;
     onClose: () => void;
 }>) {
-    const [browsePath, setBrowsePath] = useState('/');
+    const normalizedRoot = rootFolder.replace(/\\/g, '/').replace(/\/$/, '') || '/';
+    const [browsePath, setBrowsePath] = useState(normalizedRoot);
     const [browseItems, setBrowseItems] = useState<FtpFileInfo[]>([]);
     const [browseLoading, setBrowseLoading] = useState(false);
     const [moving, setMoving] = useState(false);
@@ -170,8 +173,8 @@ function MoveDialog({
     };
 
     useEffect(() => {
-        void loadBrowse('/');
-    }, []);
+        void loadBrowse(normalizedRoot);
+    }, [normalizedRoot]);
 
     const handleMove = async () => {
         setMoving(true);
@@ -184,13 +187,26 @@ function MoveDialog({
         }
     };
 
+    const atRoot = browsePath === normalizedRoot;
+
     const goUp = () => {
+        if (atRoot) return;
         const parts = browsePath.replace(/\/$/, '').split('/').filter(Boolean);
         parts.pop();
-        void loadBrowse(parts.length === 0 ? '/' : `/${parts.join('/')}`);
+        const parent = parts.length === 0 ? '/' : `/${parts.join('/')}`;
+        if (normalizedRoot !== '/' && !parent.startsWith(normalizedRoot)) {
+            void loadBrowse(normalizedRoot);
+            return;
+        }
+        void loadBrowse(parent);
     };
 
-    const crumbs = buildBreadcrumbs(browsePath);
+    const crumbs = buildBreadcrumbs(browsePath).filter(
+        (c) =>
+            normalizedRoot === '/' ||
+            c.path === normalizedRoot ||
+            c.path.startsWith(`${normalizedRoot}/`),
+    );
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -210,7 +226,7 @@ function MoveDialog({
 
                 {/* Breadcrumb */}
                 <div className="flex items-center gap-1 flex-wrap px-4 py-2 border-b border-white/5 bg-white/5">
-                    {browsePath !== '/' && (
+                    {!atRoot && (
                         <button type="button" onClick={goUp} className="p-0.5 rounded hover:bg-white/10 text-white/50 hover:text-white">
                             <ArrowLeft className="w-3.5 h-3.5" />
                         </button>
@@ -361,7 +377,7 @@ function lruSet(cache: Map<string, FtpFileInfo[]>, key: string, value: FtpFileIn
 
 export function FtpExplorer() {
     const { user } = useAuth();
-    const rootFolder = user?.settings?.ftp?.rootFolder || '/';
+    const rootFolder = (user?.settings?.ftp?.rootFolder || '/').replace(/\\/g, '/');
 
     const [path, setPath] = useState(rootFolder);
     const [items, setItems] = useState<FtpFileInfo[]>([]);
@@ -708,6 +724,7 @@ export function FtpExplorer() {
                 <MoveDialog
                     selectedNames={[...selected]}
                     currentPath={path}
+                    rootFolder={rootFolder}
                     onMove={handleMove}
                     onClose={() => setShowMoveDialog(false)}
                 />

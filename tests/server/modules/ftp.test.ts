@@ -1,6 +1,9 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { PassThrough, Writable } from 'node:stream';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
 import { initDB, resetDatabase } from '../../../server/modules/db';
 import {
   configureFtp,
@@ -30,24 +33,108 @@ let mockDownloadToReject = false;
 let mockRemoveRejectPaths = new Set<string>();
 let mockRenameRejectPaths = new Set<string>();
 
-const mockSpawnProcess = {
-  stdin: new PassThrough(),
-  stdout: new PassThrough(),
-  stderr: new EventEmitter(),
-  kill: vi.fn(),
-  killed: false,
-};
+let mockSftpConnectReject = false;
+let mockSftpListReject = false;
+let mockSftpReadReject = false;
+let mockSftpRemoveRejectPaths = new Set<string>();
+let mockSftpRenameRejectPaths = new Set<string>();
+let lastSftpConnectConfig: any = null;
+let lastSftpReadOptions: any = null;
+
+let mockSpawnExitCode = 0;
+
+class MockSpawnProcess extends EventEmitter {
+  stdin = new PassThrough();
+  stdout = new PassThrough();
+  stderr = new EventEmitter();
+  kill = vi.fn();
+  killed = false;
+}
+
+const mockSpawnProcess = new MockSpawnProcess();
 
 vi.mock('node:child_process', () => ({
-  spawn: vi.fn().mockImplementation(() => {
+  spawn: vi.fn().mockImplementation((_cmd: string, args: string[]) => {
+    mockSpawnProcess.removeAllListeners();
     mockSpawnProcess.stdin = new PassThrough();
     mockSpawnProcess.stdout = new PassThrough();
     mockSpawnProcess.stderr = new EventEmitter();
     mockSpawnProcess.kill = vi.fn();
     mockSpawnProcess.killed = false;
+    // For local file input (not pipe:0), emit close on next tick
+    if (!args.includes('pipe:0')) {
+      setTimeout(() => {
+        if (mockSpawnExitCode !== 0) {
+          mockSpawnProcess.stderr.emit('data', Buffer.from('local ffmpeg error'));
+        }
+        mockSpawnProcess.emit('close', mockSpawnExitCode);
+      }, 5);
+    }
     return mockSpawnProcess;
   }),
 }));
+
+vi.mock('ssh2-sftp-client', () => {
+  class MockSftpClient {
+    connect = vi.fn().mockImplementation(async (cfg: any) => {
+      lastSftpConnectConfig = cfg;
+      if (mockSftpConnectReject) {
+        throw new Error('SFTP auth failed');
+      }
+    });
+    list = vi.fn().mockImplementation(async (remotePath: string) => {
+      if (mockSftpListReject) {
+        throw new Error('SFTP list failed');
+      }
+      if (remotePath && remotePath.includes('series_folder')) {
+        return [{ name: 'ep1.mkv', type: '-', size: 2048, modifyTime: 1704067200000 }];
+      }
+      return [
+        { name: 'movie.mkv', type: '-', size: 4096, modifyTime: 1704067200000 },
+        { name: 'series_folder', type: 'd', size: 0, modifyTime: 1704067200000 },
+        { name: 'link.mkv', type: 'l', size: 0, modifyTime: 1704067200000 },
+      ];
+    });
+    mkdir = vi.fn().mockResolvedValue('ok');
+    delete = vi.fn().mockImplementation(async (p: string) => {
+      if (mockSftpRemoveRejectPaths.has(p)) {
+        throw new Error(`Cannot delete ${p}`);
+      }
+      return 'ok';
+    });
+    rmdir = vi.fn().mockImplementation(async (p: string) => {
+      if (mockSftpRemoveRejectPaths.has(p)) {
+        throw new Error(`Cannot rmdir ${p}`);
+      }
+      return 'ok';
+    });
+    rename = vi.fn().mockImplementation(async (from: string) => {
+      if (mockSftpRenameRejectPaths.has(from)) {
+        throw new Error(`Cannot rename ${from}`);
+      }
+      return 'ok';
+    });
+    stat = vi.fn().mockResolvedValue({
+      size: 4096,
+      modifyTime: 1704067200000,
+    });
+    createReadStream = vi.fn().mockImplementation((_p: string, opts?: any) => {
+      lastSftpReadOptions = opts;
+      if (mockSftpReadReject) {
+        const s = new Readable({
+          read() {
+            this.destroy(new Error('SFTP read failed'));
+          },
+        });
+        return s;
+      }
+      return Readable.from([Buffer.from('sftp-chunk-data')]);
+    });
+    put = vi.fn().mockResolvedValue('ok');
+    end = vi.fn().mockResolvedValue(true);
+  }
+  return { default: MockSftpClient };
+});
 
 vi.mock('basic-ftp', () => {
   class MockClient {
@@ -126,6 +213,14 @@ describe('ftp module', () => {
     mockDownloadToReject = false;
     mockRemoveRejectPaths = new Set();
     mockRenameRejectPaths = new Set();
+    mockSftpConnectReject = false;
+    mockSftpListReject = false;
+    mockSftpReadReject = false;
+    mockSftpRemoveRejectPaths = new Set();
+    mockSftpRenameRejectPaths = new Set();
+    lastSftpConnectConfig = null;
+    lastSftpReadOptions = null;
+    mockSpawnExitCode = 0;
 
     const { user } = createUser('ftpUser');
     userId = user.id;
@@ -362,6 +457,243 @@ describe('ftp module', () => {
       await expect(
         transcodeToStream(userId, '/downloads/movie.mkv', dest),
       ).rejects.toThrow('Transcode error');
+    });
+  });
+
+  describe('SFTP Operations', () => {
+    const sampleSftpSettings: FtpSettings = {
+      protocol: 'sftp',
+      host: 'sftp.example.com',
+      port: 22,
+      secure: false,
+      authRequired: true,
+      username: 'sftp_user',
+      password: 'sftp_password',
+      rootFolder: '/data',
+      storageLimit: 100,
+    };
+
+    beforeEach(() => {
+      const user = createUser('userConfiguredSftp').user;
+      userId = user.id;
+      user.settings.ftp = sampleSftpSettings;
+      updateUser(user);
+    });
+
+    it('should test SFTP connection with password and with private key + passphrase', async () => {
+      const okRes = await testFtpConnectionWithSettings(sampleSftpSettings);
+      expect(okRes).toEqual({ ok: true });
+      expect(lastSftpConnectConfig).toMatchObject({
+        host: 'sftp.example.com',
+        port: 22,
+        username: 'sftp_user',
+        password: 'sftp_password',
+      });
+
+      const keySettings: FtpSettings = {
+        ...sampleSftpSettings,
+        password: undefined,
+        privateKey: '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----',
+        passphrase: 'secret',
+      };
+      const keyRes = await testFtpConnectionWithSettings(keySettings);
+      expect(keyRes).toEqual({ ok: true });
+      expect(lastSftpConnectConfig.privateKey).toContain('OPENSSH PRIVATE KEY');
+      expect(lastSftpConnectConfig.passphrase).toBe('secret');
+    });
+
+    it('should handle SFTP connection and list errors', async () => {
+      mockSftpConnectReject = true;
+      const failConnect = await testFtpConnectionWithSettings(sampleSftpSettings);
+      expect(failConnect).toEqual({ ok: false, error: 'SFTP auth failed' });
+
+      mockSftpConnectReject = false;
+      mockSftpListReject = true;
+      const failList = await testFtpConnection(userId);
+      expect(failList).toEqual({ ok: false, error: 'SFTP list failed' });
+    });
+
+    it('should list, mkdir, remove, rename, batch delete/move, stat and compute storage over SFTP', async () => {
+      const items = await listDirectory(userId, '/data');
+      expect(items).toHaveLength(3);
+      expect(items[0]).toMatchObject({ name: 'movie.mkv', isFile: true, isDirectory: false, type: 1 });
+      expect(items[1]).toMatchObject({ name: 'series_folder', isDirectory: true, type: 2 });
+      expect(items[2]).toMatchObject({ name: 'link.mkv', isSymbolicLink: true, type: 3 });
+
+      await expect(makeDirectory(userId, '/data/new')).resolves.not.toThrow();
+      await expect(removeFile(userId, '/data/movie.mkv')).resolves.not.toThrow();
+      await expect(removeDirectory(userId, '/data/series_folder')).resolves.not.toThrow();
+      await expect(rename(userId, '/data/a.mkv', '/data/b.mkv')).resolves.not.toThrow();
+
+      mockSftpRemoveRejectPaths.add('/data/bad.mkv');
+      const batchDel = await removeBatch(userId, [
+        { path: '/data/ok.mkv', isDirectory: false },
+        { path: '/data/dir', isDirectory: true },
+        { path: '/data/bad.mkv', isDirectory: false },
+      ]);
+      expect(batchDel.failed).toHaveLength(1);
+      expect(batchDel.failed[0].path).toBe('/data/bad.mkv');
+
+      mockSftpRenameRejectPaths.add('/data/fail.mkv');
+      const batchMove = await moveBatch(userId, ['/data/ok.mkv', '/data/fail.mkv'], '/archive');
+      expect(batchMove.failed).toHaveLength(1);
+
+      expect(await getFileSize(userId, '/data/movie.mkv')).toBe(4096);
+      expect(await getLastModified(userId, '/data/movie.mkv')).toEqual(new Date(1704067200000));
+
+      const usage = await getStorageUsage(userId);
+      expect(usage.used).toBe(4096 + 2048);
+      expect(usage.limit).toBe(100 * 1024 * 1024 * 1024);
+    });
+
+    it('should download, upload and transcode streams over SFTP', async () => {
+      const dest = new PassThrough();
+      const chunks: Buffer[] = [];
+      dest.on('data', (c) => chunks.push(c));
+
+      await downloadToStream(userId, '/data/movie.mkv', dest, 10, 50);
+      expect(lastSftpReadOptions).toEqual({ start: 10, end: 59 });
+      expect(Buffer.concat(chunks).toString()).toBe('sftp-chunk-data');
+
+      const uploadSrc = Readable.from([Buffer.from('upload-payload')]);
+      await expect(uploadFromStream(userId, uploadSrc, '/data/up.txt')).resolves.not.toThrow();
+
+      const transcodeDest = new PassThrough();
+      await expect(transcodeToStream(userId, '/data/movie.mkv', transcodeDest)).resolves.not.toThrow();
+
+      mockSftpReadReject = true;
+      const errDest = new PassThrough();
+      await expect(downloadToStream(userId, '/data/movie.mkv', errDest)).rejects.toThrow(
+        'SFTP read failed',
+      );
+    });
+  });
+
+  describe('Local Storage Operations', () => {
+    let tempRoot: string;
+
+    beforeEach(async () => {
+      tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'seedflix-local-test-'));
+      await fs.writeFile(path.join(tempRoot, 'hello.txt'), '0123456789abcdef');
+      await fs.mkdir(path.join(tempRoot, 'sub'));
+      await fs.writeFile(path.join(tempRoot, 'sub', 'nested.bin'), Buffer.alloc(128, 1));
+
+      const user = createUser('userConfiguredLocal').user;
+      userId = user.id;
+      user.settings.ftp = {
+        protocol: 'local',
+        host: '',
+        port: 0,
+        secure: false,
+        authRequired: false,
+        username: undefined,
+        password: undefined,
+        rootFolder: tempRoot,
+        storageLimit: 10,
+      };
+      updateUser(user);
+    });
+
+    afterEach(async () => {
+      if (tempRoot) {
+        await fs.rm(tempRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('should test local directory connection and reject invalid paths', async () => {
+      expect(await testFtpConnection(userId)).toEqual({ ok: true });
+
+      const missing = await testFtpConnectionWithSettings({
+        protocol: 'local',
+        host: '',
+        port: 0,
+        secure: false,
+        authRequired: false,
+        username: undefined,
+        password: undefined,
+        rootFolder: path.join(tempRoot, 'does-not-exist'),
+        storageLimit: null,
+      });
+      expect(missing.ok).toBe(false);
+
+      const notADir = await testFtpConnectionWithSettings({
+        protocol: 'local',
+        host: '',
+        port: 0,
+        secure: false,
+        authRequired: false,
+        username: undefined,
+        password: undefined,
+        rootFolder: path.join(tempRoot, 'hello.txt'),
+        storageLimit: null,
+      });
+      expect(notADir.ok).toBe(false);
+    });
+
+    it('should list, mkdir, rename, move, delete and calculate storage on local filesystem', async () => {
+      const items = await listDirectory(userId, tempRoot);
+      const names = items.map((i) => i.name).sort();
+      expect(names).toEqual(['hello.txt', 'sub']);
+
+      await makeDirectory(userId, path.join(tempRoot, 'created', 'deep'));
+      const subItems = await listDirectory(userId, path.join(tempRoot, 'created'));
+      expect(subItems.map((i) => i.name)).toEqual(['deep']);
+
+      expect(await getFileSize(userId, path.join(tempRoot, 'hello.txt'))).toBe(16);
+      const lastMod = await getLastModified(userId, path.join(tempRoot, 'hello.txt'));
+      expect(lastMod).toBeInstanceOf(Date);
+
+      const usage = await getStorageUsage(userId);
+      expect(usage.used).toBe(16 + 128);
+      expect(usage.limit).toBe(10 * 1024 * 1024 * 1024);
+
+      await rename(userId, path.join(tempRoot, 'hello.txt'), path.join(tempRoot, 'renamed.txt'));
+      const moveRes = await moveBatch(userId, [path.join(tempRoot, 'renamed.txt')], path.join(tempRoot, 'sub'));
+      expect(moveRes.failed).toHaveLength(0);
+
+      const delRes = await removeBatch(userId, [
+        { path: path.join(tempRoot, 'sub', 'renamed.txt'), isDirectory: false },
+        { path: path.join(tempRoot, 'created'), isDirectory: true },
+      ]);
+      expect(delRes.failed).toHaveLength(0);
+
+      await expect(removeDirectory(userId, tempRoot)).rejects.toThrow(
+        'Impossible de supprimer le dossier racine',
+      );
+    });
+
+    it('should stream byte ranges, upload files and transcode local files', async () => {
+      const dest = new PassThrough();
+      const chunks: Buffer[] = [];
+      dest.on('data', (c) => chunks.push(c));
+
+      await downloadToStream(userId, path.join(tempRoot, 'hello.txt'), dest, 4, 6);
+      expect(Buffer.concat(chunks).toString()).toBe('456789');
+
+      const uploadSrc = Readable.from([Buffer.from('uploaded-local-content')]);
+      await uploadFromStream(userId, uploadSrc, path.join(tempRoot, 'up', 'file.txt'));
+      const written = await fs.readFile(path.join(tempRoot, 'up', 'file.txt'), 'utf-8');
+      expect(written).toBe('uploaded-local-content');
+
+      const transcodeDest = new PassThrough();
+      await expect(
+        transcodeToStream(userId, path.join(tempRoot, 'hello.txt'), transcodeDest, { startTime: 10 }),
+      ).resolves.not.toThrow();
+
+      mockSpawnExitCode = 1;
+      const transcodeErrDest = new PassThrough();
+      await expect(
+        transcodeToStream(userId, path.join(tempRoot, 'hello.txt'), transcodeErrDest),
+      ).rejects.toThrow('Transcode error');
+    });
+
+    it('should block path traversal outside local rootFolder', async () => {
+      await expect(listDirectory(userId, '../../etc')).rejects.toThrow(
+        'Accès refusé : chemin en dehors du dossier racine',
+      );
+      await expect(removeFile(userId, '../outside.txt')).rejects.toThrow(
+        'Accès refusé : chemin en dehors du dossier racine',
+      );
     });
   });
 });

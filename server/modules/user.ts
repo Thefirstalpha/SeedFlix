@@ -43,6 +43,12 @@ export function serializeUser(user: User): Record<string, any> {
   if (copy.settings?.ftp?.password) {
     copy.settings.ftp.password = encryptSecret(copy.settings.ftp.password);
   }
+  if (copy.settings?.ftp?.privateKey) {
+    copy.settings.ftp.privateKey = encryptSecret(copy.settings.ftp.privateKey);
+  }
+  if (copy.settings?.ftp?.passphrase) {
+    copy.settings.ftp.passphrase = encryptSecret(copy.settings.ftp.passphrase);
+  }
   return copy;
 }
 
@@ -117,6 +123,15 @@ export const getUser = (id: number): User | null => {
         user.settings?.ftp === null
           ? null
           : {
+              ...(user.settings.ftp?.protocol !== undefined
+                ? {
+                    protocol:
+                      user.settings.ftp.protocol === 'sftp' ||
+                      user.settings.ftp.protocol === 'local'
+                        ? user.settings.ftp.protocol
+                        : 'ftp',
+                  }
+                : {}),
               host: String(user.settings.ftp?.host || ''),
               port: Number(user.settings.ftp?.port || 0),
               secure: Boolean(user.settings.ftp?.secure ?? false),
@@ -129,6 +144,16 @@ export const getUser = (id: number): User | null => {
                 user.settings.ftp?.password !== undefined
                   ? decryptSecret(String(user.settings.ftp?.password || '')) || ''
                   : undefined,
+              ...(user.settings.ftp?.privateKey !== undefined
+                ? {
+                    privateKey: decryptSecret(String(user.settings.ftp?.privateKey || '')) || '',
+                  }
+                : {}),
+              ...(user.settings.ftp?.passphrase !== undefined
+                ? {
+                    passphrase: decryptSecret(String(user.settings.ftp?.passphrase || '')) || '',
+                  }
+                : {}),
               rootFolder: String(user.settings.ftp?.rootFolder || ''),
               storageLimit:
                 user.settings.ftp?.storageLimit === null

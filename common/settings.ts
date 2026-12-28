@@ -26,13 +26,18 @@ export interface IndexerSettings {
 }
 
 
+export type StorageProtocol = 'ftp' | 'sftp' | 'local';
+
 export interface FtpSettings {
+    protocol?: StorageProtocol;
     host: string;
     port: number;
     secure: boolean;
     authRequired: boolean;
     username: string | undefined;
     password: string | undefined;
+    privateKey?: string | undefined;
+    passphrase?: string | undefined;
     rootFolder: string;
     storageLimit: number | null;
 }

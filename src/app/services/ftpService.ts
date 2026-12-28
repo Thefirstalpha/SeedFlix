@@ -1,6 +1,9 @@
-// Service pour la gestion du stockage FTP côté frontend
+// Service pour la gestion du stockage (FTP, SFTP, local) côté frontend
+
+export type StorageProtocol = 'ftp' | 'sftp' | 'local';
 
 export interface FtpConfig {
+    protocol?: StorageProtocol;
     host: string;
     port: number;
     secure: boolean;
@@ -8,6 +11,16 @@ export interface FtpConfig {
     username?: string;
     rootFolder: string;
     storageLimit: number | null;
+    hasPassword?: boolean;
+    hasPrivateKey?: boolean;
+    hasPassphrase?: boolean;
+}
+
+export interface SaveStorageConfigPayload extends Partial<FtpConfig> {
+    password?: string;
+    privateKey?: string;
+    passphrase?: string;
+    clearPrivateKey?: boolean;
 }
 
 export interface FtpFileInfo {
@@ -24,19 +37,19 @@ export interface FtpFileInfo {
 
 export async function getFtpConfig(): Promise<FtpConfig | null> {
     const res = await fetch('/api/ftp/config');
-    if (!res.ok) throw new Error('Erreur récupération config FTP');
+    if (!res.ok) throw new Error('Erreur récupération config stockage');
     const data = await res.json();
     return data.config ?? null;
 }
 
-export async function saveFtpConfig(config: Partial<FtpConfig> & { password?: string }) {
+export async function saveFtpConfig(config: SaveStorageConfigPayload) {
     const res = await fetch('/api/ftp/configure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Erreur sauvegarde config FTP');
+    if (!res.ok) throw new Error(data.error || 'Erreur sauvegarde config stockage');
     return data;
 }
 
