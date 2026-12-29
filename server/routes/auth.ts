@@ -1,12 +1,53 @@
-import { Router } from 'express';
+import { Request, Router } from 'express';
 import { messages } from '../modules/i18n';
 import { randomBytes } from 'node:crypto';
-import { db, runInTransaction } from '../modules/db';
+import { db } from '../modules/db';
 import { config } from '../config';
-import { authentication, hashPassword, resetPassword } from '../modules/auth';
-import { getUser } from '../modules/user';
+import { authentication, resetPassword, verifyPasswordHash } from '../modules/auth';
+import { getUser, sanitizeUser, updateUser } from '../modules/user';
 
 const router = Router();
+
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+const failedLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+export function resetLoginRateLimit(): void {
+  failedLoginAttempts.clear();
+}
+
+function getLoginAttemptKey(req: Request, username: string): string {
+  return `${req.ip || 'unknown'}:${username.toLowerCase()}`;
+}
+
+function isLoginRateLimited(key: string, now: number): boolean {
+  const entry = failedLoginAttempts.get(key);
+  if (!entry) return false;
+  if (now >= entry.resetAt) {
+    failedLoginAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= LOGIN_MAX_FAILURES;
+}
+
+function recordFailedLogin(key: string, now: number): void {
+  const entry = failedLoginAttempts.get(key);
+  if (!entry || now >= entry.resetAt) {
+    failedLoginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function getSessionCookieOptions(req: Request) {
+  const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: isSecure,
+    maxAge: config.sessionDurationMs,
+  };
+}
 
 function isStrongPassword(password: string): boolean {
   if (password.length < 8) return false;
@@ -18,7 +59,7 @@ function isStrongPassword(password: string): boolean {
 }
 
 router.get('/auth/me', authentication, (req, res) => {
-  res.json({ user: req.user });
+  res.json({ user: sanitizeUser(req.user) });
 });
 
 router.post('/auth/login', (req, res) => {
@@ -28,20 +69,26 @@ router.post('/auth/login', (req, res) => {
     res.status(400).json({ error: messages.auth.usernamePasswordRequired });
     return;
   }
+
+  const now = Date.now();
+  const rateKey = getLoginAttemptKey(req, username);
+  if (isLoginRateLimited(rateKey, now)) {
+    res.status(429).json({ error: 'Trop de tentatives de connexion. Réessayez plus tard.' });
+    return;
+  }
+
   const result = db
     .prepare('SELECT user_id, hash, salt FROM auth_users WHERE username = ?;')
     .get(username);
-  if (!result) {
-    res.status(401).json({ error: messages.auth.invalidCredentials });
-    return;
-  }
-  const user_id = Number(result.user_id);
-  const { hash } = hashPassword(password, String(result.salt));
-  if (hash !== result.hash) {
+  if (!result || !verifyPasswordHash(password, String(result.salt), String(result.hash))) {
+    recordFailedLogin(rateKey, now);
     res.status(401).json({ error: messages.auth.invalidCredentials });
     return;
   }
 
+  failedLoginAttempts.delete(rateKey);
+
+  const user_id = Number(result.user_id);
   const user = getUser(user_id);
 
   const token = randomBytes(24).toString('hex');
@@ -52,8 +99,8 @@ router.post('/auth/login', (req, res) => {
     token,
   );
 
-  res.cookie('session', token, { httpOnly: true, maxAge: config.sessionDurationMs });
-  res.json({ ok: true, user: user });
+  res.cookie('session', token, getSessionCookieOptions(req));
+  res.json({ ok: true, user: sanitizeUser(user) });
 });
 
 router.post('/auth/reset-password', authentication, (req, res) => {
@@ -65,24 +112,22 @@ router.post('/auth/reset-password', authentication, (req, res) => {
     });
     return;
   }
-  resetPassword(req.user.id, password);
-  runInTransaction(({ writeStore }) => {
-    let user = getUser(req.user.id);
-    if (!user) throw new Error('User not found');
-    user.flags.mustUpdatePassword = false;
-    user.flags.initialPassword = false;
-    writeStore('user', user.id, user);
-  });
+  const currentSessionToken =
+    typeof req.cookies['session'] === 'string' ? req.cookies['session'] : undefined;
+  resetPassword(req.user.id, password, currentSessionToken);
+  const user = getUser(req.user.id);
+  if (!user) throw new Error('User not found');
+  user.flags.mustUpdatePassword = false;
+  user.flags.initialPassword = false;
+  updateUser(user);
   res.json({ ok: true });
 });
 
 router.post('/auth/accept-legal', authentication, (req, res) => {
-  runInTransaction(({ writeStore }) => {
-    let user = getUser(req.user.id);
-    if (!user) throw new Error('User not found');
-    user.flags.legalAccepted = true;
-    writeStore('user', user.id, user);
-  });
+  const user = getUser(req.user.id);
+  if (!user) throw new Error('User not found');
+  user.flags.legalAccepted = true;
+  updateUser(user);
   res.json({ ok: true });
 });
 
@@ -93,7 +138,8 @@ router.post('/auth/logout', authentication, (req, res) => {
       sessionToken,
       req.user.id,
     );
-    res.clearCookie('session');
+    const { maxAge: _maxAge, ...clearOpts } = getSessionCookieOptions(req);
+    res.clearCookie('session', clearOpts);
   }
   res.json({ message: 'Logout successful' });
 });

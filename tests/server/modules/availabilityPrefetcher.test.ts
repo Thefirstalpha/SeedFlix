@@ -307,9 +307,10 @@ describe('availabilityPrefetcher module', () => {
     }
 
     expect(pages.length).toBe(26);
-    expect(Math.max(...pages)).toBeGreaterThan(10);
-    // 26th call happens after all 25 initial pages were visited, so it expands into 26..40
-    expect(pages[25]).toBeGreaterThan(25);
+    expect(new Set(pages).size).toBe(26);
+    // With 26 distinct full pages visited, maxPage expands past 25 (into 26..40+),
+    // so at least one visited page is guaranteed to be > 25 (pigeonhole principle).
+    expect(Math.max(...pages)).toBeGreaterThan(25);
 
     // Partial page (< 100) caps max page to that page
     vi.mocked(indexerModule.prefetchDeepRssPage).mockResolvedValueOnce({

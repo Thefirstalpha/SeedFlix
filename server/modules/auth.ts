@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { db, runInTransaction } from './db';
-import { getUser } from './user';
+import { getUser, updateUser } from './user';
 import { messages } from './i18n';
 import { ErrorCode } from './errors';
 
@@ -56,26 +56,47 @@ export function createAuth(username: string, password: string | null = null) {
   return { id, password: password };
 }
 
+export function verifyPasswordHash(password: string, salt: string, expectedHash: string): boolean {
+  const { hash } = hashPassword(password, salt);
+  const actualBuf = Buffer.from(hash, 'hex');
+  const expectedBuf = Buffer.from(expectedHash, 'hex');
+  if (actualBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export function revokeUserSessions(userId: number, exceptToken?: string): void {
+  if (exceptToken) {
+    db.prepare('DELETE FROM auth_sessions WHERE user_id = ? AND token != ?').run(
+      userId,
+      exceptToken,
+    );
+  } else {
+    db.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(userId);
+  }
+}
+
 export function resetAuth(userId: number) {
   const generatedPassword = generateSimpleUserPassword();
   const { salt, hash } = hashPassword(generatedPassword);
   db.prepare(
     "UPDATE auth_users SET salt = ?, hash = ?, updated_at = datetime('now') WHERE user_id = ?",
   ).run(salt, hash, userId);
-  runInTransaction(async ({ writeStore }) => {
-    const user = getUser(userId);
-    if (!user) throw new Error('User not found');
-    user.flags.mustUpdatePassword = true;
-    writeStore('user', user.id, user);
-  });
+  revokeUserSessions(userId);
+  const user = getUser(userId);
+  if (!user) throw new Error('User not found');
+  user.flags.mustUpdatePassword = true;
+  updateUser(user);
   return generatedPassword;
 }
 
-export function resetPassword(userId: number, password: string) {
+export function resetPassword(userId: number, password: string, currentSessionToken?: string) {
   const { salt, hash } = hashPassword(password);
   db.prepare(
     "UPDATE auth_users SET salt = ?, hash = ?, updated_at = datetime('now') WHERE user_id = ?",
   ).run(salt, hash, userId);
+  revokeUserSessions(userId, currentSessionToken);
 }
 
 export function getUsers(): { id: number; username: string }[] {

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authentication, withAdmin } from '../modules/auth';
-import { resetDatabase, runInTransaction } from '../modules/db';
-import { getUser } from '../modules/user';
+import { resetDatabase } from '../modules/db';
+import { getUser, updateUser } from '../modules/user';
 import {
   addWebPushSubscription,
   getWebPushPublicKey,
@@ -45,23 +45,19 @@ router.post('/settings/pull-auto', withAdmin, async (req, res) => {
 
 router.post('/settings/language', async (req, res) => {
   const { language } = req.body;
-  runInTransaction(({ writeStore }) => {
-    let user = getUser(req.user.id);
-    if (!user) throw new Error('User not found');
-    user.settings.language = language;
-    writeStore('user', user.id, user);
-  });
+  const user = getUser(req.user.id);
+  if (!user) throw new Error('User not found');
+  user.settings.language = language;
+  updateUser(user);
   res.status(200).json({ message: `Language updated to ${language}` });
 });
 
 router.post('/settings/spoiler', async (req, res) => {
   const { spoiler } = req.body;
-  runInTransaction(({ writeStore }) => {
-    let user = getUser(req.user.id);
-    if (!user) throw new Error('User not found');
-    user.settings.spoilerMode = spoiler;
-    writeStore('user', user.id, user);
-  });
+  const user = getUser(req.user.id);
+  if (!user) throw new Error('User not found');
+  user.settings.spoilerMode = spoiler;
+  updateUser(user);
   res.status(200).json({ message: `Spoiler mode updated to ${spoiler}` });
 });
 
@@ -76,12 +72,10 @@ router.post('/settings/discord', async (req, res) => {
       type: 'info',
     });
 
-    runInTransaction(({ writeStore }) => {
-      let user = getUser(req.user.id);
-      if (!user) throw new Error('User not found');
-      user.notifications['discord'] = { webhookUrl: safeWebhookUrl };
-      writeStore('user', user.id, user);
-    });
+    const user = getUser(req.user.id);
+    if (!user) throw new Error('User not found');
+    user.notifications['discord'] = { webhookUrl: safeWebhookUrl };
+    updateUser(user);
 
     res.status(200).json({ message: 'Discord webhook URL updated' });
   } catch (error) {
