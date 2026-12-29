@@ -11,7 +11,10 @@ const dataDir = configuredDataDir;
 const databaseFileName = isTest ? 'seedflix_test.db' : 'seedflix.db';
 
 export const config = {
-  sessionDurationMs: 1000 * 60 * 60 * 24 * 14,
+  sessionDurationMs: 1000 * 60 * 60 * 24 * 90,
+  shortSessionDurationMs: 1000 * 60 * 60 * 24,
+  longSessionDurationMs: 1000 * 60 * 60 * 24 * 90,
+  sessionRefreshThresholdMs: 1000 * 60 * 60,
   dataDir,
   databasePath: path.join(dataDir, databaseFileName),
   isTest,
