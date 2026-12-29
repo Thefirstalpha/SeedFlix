@@ -32,6 +32,22 @@ function formatSqliteDate(value: string | null, locale: string): string | null {
   }).format(parsed);
 }
 
+function getPasskeyCreationError(err: unknown, t: (key: string) => string): string | null {
+  if (!(err instanceof Error)) {
+    return t('settings.passkeys.failed');
+  }
+  if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
+    return null;
+  }
+  if (err.name === 'InvalidStateError') {
+    return t('settings.passkeys.alreadyExists');
+  }
+  if (err.name === 'SecurityError') {
+    return t('settings.passkeys.securityError');
+  }
+  return err.message;
+}
+
 export function SettingPasskeys() {
   const { t, language } = useI18n();
   const [credentials, setCredentials] = useState<PasskeyCredentialSummary[]>([]);
@@ -91,21 +107,9 @@ export function SettingPasskeys() {
       credential = await navigator.credentials.create({ publicKey });
     } catch (err) {
       setIsRegistering(false);
-      if (err instanceof Error) {
-        if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
-          return;
-        }
-        if (err.name === 'InvalidStateError') {
-          setError(t('settings.passkeys.alreadyExists'));
-          return;
-        }
-        if (err.name === 'SecurityError') {
-          setError(t('settings.passkeys.securityError'));
-          return;
-        }
-        setError(err.message);
-      } else {
-        setError(t('settings.passkeys.failed'));
+      const creationError = getPasskeyCreationError(err, t);
+      if (creationError) {
+        setError(creationError);
       }
       return;
     }
@@ -179,6 +183,119 @@ export function SettingPasskeys() {
     }
   };
 
+  const renderCredentialsContent = () => {
+    if (isLoading) {
+      return <p className="text-sm text-white/50">{t('common.loading')}</p>;
+    }
+    if (credentials.length === 0) {
+      return <p className="text-sm text-white/55">{t('settings.passkeys.empty')}</p>;
+    }
+    return (
+      <div className="space-y-2.5">
+        {credentials.map((cred) => {
+          const isEditing = editingId === cred.id;
+          const isBusy = busyId === cred.id;
+          const createdLabel = formatSqliteDate(cred.createdAt, language);
+          const lastUsedLabel = formatSqliteDate(cred.lastUsedAt, language);
+
+          return (
+            <div
+              key={cred.id}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-3"
+            >
+              <div className="space-y-1 min-w-0">
+                {isEditing ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={editingName}
+                      onChange={(event) => setEditingName(event.target.value)}
+                      className="h-8 max-w-xs border-white/15 bg-slate-900 text-white text-sm"
+                      maxLength={80}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isBusy || !editingName.trim()}
+                      onClick={() => void handleRename(cred.id)}
+                      className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setEditingId(null);
+                        setEditingName('');
+                      }}
+                      className="h-8 text-white/70 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-white truncate">{cred.name}</span>
+                    <Badge
+                      variant="outline"
+                      className="border-cyan-400/30 text-cyan-200 text-xs"
+                    >
+                      {cred.backedUp || cred.deviceType === 'multiDevice'
+                        ? t('settings.passkeys.synced')
+                        : t('settings.passkeys.deviceBound')}
+                    </Badge>
+                  </div>
+                )}
+                <div className="text-xs text-white/55 flex flex-wrap gap-x-4 gap-y-1">
+                  {createdLabel && (
+                    <span>
+                      {t('settings.passkeys.createdAt')}: {createdLabel}
+                    </span>
+                  )}
+                  <span>
+                    {t('settings.passkeys.lastUsedAt')}:{' '}
+                    {lastUsedLabel || t('settings.passkeys.neverUsed')}
+                  </span>
+                </div>
+              </div>
+
+              {!isEditing && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setEditingId(cred.id);
+                      setEditingName(cred.name);
+                    }}
+                    className="text-white/70 hover:text-white hover:bg-white/10"
+                  >
+                    <Pencil className="w-3.5 h-3.5 mr-1" />
+                    {t('settings.passkeys.rename')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={isBusy}
+                    onClick={() => void handleDelete(cred.id)}
+                    className="text-red-300 hover:text-red-200 hover:bg-red-500/15"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 mr-1" />
+                    {t('settings.passkeys.delete')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <Card className="border-cyan-500/30 bg-cyan-950/15 text-white">
       <CardHeader>
@@ -217,114 +334,7 @@ export function SettingPasskeys() {
         {message && <p className="text-sm text-emerald-300">{message}</p>}
         {error && <p className="text-sm text-red-300">{error}</p>}
 
-        {isLoading ? (
-          <p className="text-sm text-white/50">{t('common.loading')}</p>
-        ) : credentials.length === 0 ? (
-          <p className="text-sm text-white/55">{t('settings.passkeys.empty')}</p>
-        ) : (
-          <div className="space-y-2.5">
-            {credentials.map((cred) => {
-              const isEditing = editingId === cred.id;
-              const isBusy = busyId === cred.id;
-              const createdLabel = formatSqliteDate(cred.createdAt, language);
-              const lastUsedLabel = formatSqliteDate(cred.lastUsedAt, language);
-
-              return (
-                <div
-                  key={cred.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-3"
-                >
-                  <div className="space-y-1 min-w-0">
-                    {isEditing ? (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          value={editingName}
-                          onChange={(event) => setEditingName(event.target.value)}
-                          className="h-8 max-w-xs border-white/15 bg-slate-900 text-white text-sm"
-                          maxLength={80}
-                        />
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={isBusy || !editingName.trim()}
-                          onClick={() => void handleRename(cred.id)}
-                          className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setEditingId(null);
-                            setEditingName('');
-                          }}
-                          className="h-8 text-white/70 hover:text-white"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-white truncate">{cred.name}</span>
-                        <Badge
-                          variant="outline"
-                          className="border-cyan-400/30 text-cyan-200 text-xs"
-                        >
-                          {cred.backedUp || cred.deviceType === 'multiDevice'
-                            ? t('settings.passkeys.synced')
-                            : t('settings.passkeys.deviceBound')}
-                        </Badge>
-                      </div>
-                    )}
-                    <div className="text-xs text-white/55 flex flex-wrap gap-x-4 gap-y-1">
-                      {createdLabel && (
-                        <span>
-                          {t('settings.passkeys.createdAt')}: {createdLabel}
-                        </span>
-                      )}
-                      <span>
-                        {t('settings.passkeys.lastUsedAt')}:{' '}
-                        {lastUsedLabel || t('settings.passkeys.neverUsed')}
-                      </span>
-                    </div>
-                  </div>
-
-                  {!isEditing && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={isBusy}
-                        onClick={() => {
-                          setEditingId(cred.id);
-                          setEditingName(cred.name);
-                        }}
-                        className="text-white/70 hover:text-white hover:bg-white/10"
-                      >
-                        <Pencil className="w-3.5 h-3.5 mr-1" />
-                        {t('settings.passkeys.rename')}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={isBusy}
-                        onClick={() => void handleDelete(cred.id)}
-                        className="text-red-300 hover:text-red-200 hover:bg-red-500/15"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" />
-                        {t('settings.passkeys.delete')}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {renderCredentialsContent()}
       </CardContent>
     </Card>
   );

@@ -123,6 +123,81 @@ export function SettingSessions() {
 
   const otherSessionsCount = sessions.filter((s) => !s.isCurrent).length;
 
+  const renderSessionsContent = () => {
+    if (isLoading) {
+      return <p className="text-sm text-white/50">{t('common.loading')}</p>;
+    }
+    if (sessions.length === 0) {
+      return <p className="text-sm text-white/55">{t('settings.sessions.empty')}</p>;
+    }
+    return (
+      <div className="space-y-2.5">
+        {sessions.map((session) => {
+          const { label, isMobile } = parseDeviceLabel(session.userAgent);
+          const lastActiveLabel = formatDate(session.lastUsedAt || session.createdAt, language);
+          const expiresLabel = formatDate(session.expiresAt, language);
+          const DeviceIcon = isMobile ? Smartphone : Laptop;
+
+          return (
+            <div
+              key={session.id}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-3"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <DeviceIcon className="w-5 h-5 text-indigo-300 mt-0.5 shrink-0" />
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-white">{label}</span>
+                    {session.isCurrent && (
+                      <Badge className="bg-emerald-600/80 text-white text-xs">
+                        {t('settings.sessions.current')}
+                      </Badge>
+                    )}
+                    <Badge
+                      variant="outline"
+                      className="border-indigo-400/30 text-indigo-200 text-xs"
+                    >
+                      {session.rememberMe
+                        ? t('settings.sessions.longSession')
+                        : t('settings.sessions.shortSession')}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-white/55 flex flex-wrap gap-x-4 gap-y-1">
+                    {lastActiveLabel && (
+                      <span>
+                        {t('settings.sessions.lastActive')}: {lastActiveLabel}
+                      </span>
+                    )}
+                    {expiresLabel && (
+                      <span>
+                        {t('settings.sessions.expiresAt')}: {expiresLabel}
+                      </span>
+                    )}
+                    {session.ipAddress && <span>IP: {session.ipAddress}</span>}
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busyId === session.id}
+                onClick={() => void handleRevoke(session.id)}
+                className="text-red-300 hover:text-red-200 hover:bg-red-500/15 shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5 mr-1.5" />
+                {busyId === session.id
+                  ? t('settings.sessions.revoking')
+                  : t('settings.sessions.revoke')}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <Card className="border-indigo-500/30 bg-indigo-950/15 text-white">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -150,76 +225,7 @@ export function SettingSessions() {
         {message && <p className="text-sm text-emerald-300">{message}</p>}
         {error && <p className="text-sm text-red-300">{error}</p>}
 
-        {isLoading ? (
-          <p className="text-sm text-white/50">{t('common.loading')}</p>
-        ) : sessions.length === 0 ? (
-          <p className="text-sm text-white/55">{t('settings.sessions.empty')}</p>
-        ) : (
-          <div className="space-y-2.5">
-            {sessions.map((session) => {
-              const { label, isMobile } = parseDeviceLabel(session.userAgent);
-              const lastActiveLabel = formatDate(session.lastUsedAt || session.createdAt, language);
-              const expiresLabel = formatDate(session.expiresAt, language);
-              const DeviceIcon = isMobile ? Smartphone : Laptop;
-
-              return (
-                <div
-                  key={session.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-3"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <DeviceIcon className="w-5 h-5 text-indigo-300 mt-0.5 shrink-0" />
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-white">{label}</span>
-                        {session.isCurrent && (
-                          <Badge className="bg-emerald-600/80 text-white text-xs">
-                            {t('settings.sessions.current')}
-                          </Badge>
-                        )}
-                        <Badge
-                          variant="outline"
-                          className="border-indigo-400/30 text-indigo-200 text-xs"
-                        >
-                          {session.rememberMe
-                            ? t('settings.sessions.longSession')
-                            : t('settings.sessions.shortSession')}
-                        </Badge>
-                      </div>
-                      <div className="text-xs text-white/55 flex flex-wrap gap-x-4 gap-y-1">
-                        {lastActiveLabel && (
-                          <span>
-                            {t('settings.sessions.lastActive')}: {lastActiveLabel}
-                          </span>
-                        )}
-                        {expiresLabel && (
-                          <span>
-                            {t('settings.sessions.expiresAt')}: {expiresLabel}
-                          </span>
-                        )}
-                        {session.ipAddress && <span>IP: {session.ipAddress}</span>}
-                      </div>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busyId === session.id}
-                    onClick={() => void handleRevoke(session.id)}
-                    className="text-red-300 hover:text-red-200 hover:bg-red-500/15 shrink-0"
-                  >
-                    <LogOut className="w-3.5 h-3.5 mr-1.5" />
-                    {busyId === session.id
-                      ? t('settings.sessions.revoking')
-                      : t('settings.sessions.revoke')}
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {renderSessionsContent()}
       </CardContent>
     </Card>
   );

@@ -237,8 +237,7 @@ router.post('/auth/passkeys/register/verify', authentication, async (req, res) =
     );
     res.json({ ok: true, passkey });
   } catch (error) {
-    const status = error instanceof PasskeyChallengeError ? 400 : 400;
-    res.status(status).json({
+    res.status(400).json({
       error: error instanceof Error ? error.message : 'Passkey registration failed',
     });
   }

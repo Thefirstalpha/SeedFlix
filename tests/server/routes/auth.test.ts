@@ -272,6 +272,23 @@ describe('Route: /api/auth', () => {
       expect((await request(app).get('/api/auth/me').set('Cookie', cookieA)).status).toBe(200);
       expect((await request(app).get('/api/auth/me').set('Cookie', cookieB)).status).toBe(401);
       expect((await request(app).get('/api/auth/me').set('Cookie', cookieC)).status).toBe(401);
+
+      // Revoking unknown session returns 404
+      const notFoundRes = await request(app)
+        .delete('/api/auth/sessions/non-existent-id')
+        .set('Cookie', cookieA);
+      expect(notFoundRes.status).toBe(404);
+
+      // Revoking current session logs out and clears cookie
+      const remaining = (await request(app).get('/api/auth/sessions').set('Cookie', cookieA)).body
+        .sessions;
+      const currentId = remaining[0].id;
+      const revokeSelfRes = await request(app)
+        .delete(`/api/auth/sessions/${currentId}`)
+        .set('Cookie', cookieA);
+      expect(revokeSelfRes.status).toBe(200);
+      expect(revokeSelfRes.body.loggedOut).toBe(true);
+      expect((await request(app).get('/api/auth/me').set('Cookie', cookieA)).status).toBe(401);
     });
   });
 
@@ -369,6 +386,42 @@ describe('Route: /api/auth', () => {
 
       const listAfter = await request(app).get('/api/auth/passkeys').set('Cookie', ownerCookie);
       expect(listAfter.body.credentials).toHaveLength(0);
+    });
+
+    it('should return 400 on invalid passkey verification payloads and missing names', async () => {
+      const { user } = createUser('pkValidation');
+      const cookie = createSessionCookie(user.id);
+
+      const badReg = await request(app)
+        .post('/api/auth/passkeys/register/verify')
+        .set('Cookie', cookie)
+        .send({});
+      expect(badReg.status).toBe(400);
+
+      const missingChallengeReg = await request(app)
+        .post('/api/auth/passkeys/register/verify')
+        .set('Cookie', cookie)
+        .send({ credential: { id: 'dGVzdC1pZA' } });
+      expect(missingChallengeReg.status).toBe(400);
+
+      const badLogin = await request(app).post('/api/auth/passkeys/login/verify').send({});
+      expect(badLogin.status).toBe(400);
+
+      const missingChallengeLogin = await request(app)
+        .post('/api/auth/passkeys/login/verify')
+        .send({ credential: { id: 'dGVzdC1pZA' } });
+      expect(missingChallengeLogin.status).toBe(400);
+
+      const badRename = await request(app)
+        .patch('/api/auth/passkeys/dGVzdC1pZA')
+        .set('Cookie', cookie)
+        .send({ name: '   ' });
+      expect(badRename.status).toBe(400);
+
+      const badDelete = await request(app)
+        .delete('/api/auth/passkeys/bm90LWZvdW5k')
+        .set('Cookie', cookie);
+      expect(badDelete.status).toBe(404);
     });
   });
 });

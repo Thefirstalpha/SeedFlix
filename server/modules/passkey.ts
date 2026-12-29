@@ -104,52 +104,57 @@ function getPasskeyUserIdBytes(userId: number): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+function parseOriginHeader(originHeader: unknown): URL | null {
+  if (typeof originHeader !== 'string' || !originHeader.trim()) return null;
+  try {
+    return new URL(originHeader.trim());
+  } catch {
+    return null;
+  }
+}
+
+function getHeaderFirstValue(value: unknown): string {
+  return typeof value === 'string' ? value.split(',')[0].trim() : '';
+}
+
+function resolveExpectedOrigin(
+  req: Request,
+  parsedOrigin: URL | null,
+  hostHeader: string,
+  rpId: string,
+): string | string[] {
+  const configuredOrigins = process.env.WEBAUTHN_ORIGIN?.trim()
+    ?.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (configuredOrigins && configuredOrigins.length > 0) {
+    return configuredOrigins.length === 1 ? configuredOrigins[0] : configuredOrigins;
+  }
+  if (parsedOrigin) {
+    return parsedOrigin.origin;
+  }
+
+  const forwardedProto = getHeaderFirstValue(req.headers['x-forwarded-proto']);
+  const proto = forwardedProto || (req.secure ? 'https' : 'http');
+  return `${proto}://${hostHeader || rpId}`;
+}
+
 export function resolveWebAuthnContext(req: Request): {
   rpId: string;
   rpName: string;
   expectedOrigin: string | string[];
 } {
   const configuredRpId = process.env.WEBAUTHN_RP_ID?.trim();
-  const configuredOrigins = process.env.WEBAUTHN_ORIGIN?.trim()
-    ?.split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
-
-  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-  let parsedOrigin: URL | null = null;
-  if (originHeader) {
-    try {
-      parsedOrigin = new URL(originHeader);
-    } catch {
-      parsedOrigin = null;
-    }
-  }
-
-  const forwardedHost =
-    typeof req.headers['x-forwarded-host'] === 'string'
-      ? req.headers['x-forwarded-host'].split(',')[0].trim()
-      : '';
+  const parsedOrigin = parseOriginHeader(req.headers.origin);
+  const forwardedHost = getHeaderFirstValue(req.headers['x-forwarded-host']);
   const hostHeader =
     forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host : '');
   const hostnameFromHost = hostHeader.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
 
   const rpId =
     configuredRpId || parsedOrigin?.hostname || hostnameFromHost || req.hostname || 'localhost';
-
-  let expectedOrigin: string | string[];
-  if (configuredOrigins && configuredOrigins.length > 0) {
-    expectedOrigin = configuredOrigins.length === 1 ? configuredOrigins[0] : configuredOrigins;
-  } else if (parsedOrigin) {
-    expectedOrigin = parsedOrigin.origin;
-  } else {
-    const forwardedProto =
-      typeof req.headers['x-forwarded-proto'] === 'string'
-        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
-        : '';
-    const proto = forwardedProto || (req.secure ? 'https' : 'http');
-    const host = hostHeader || rpId;
-    expectedOrigin = `${proto}://${host}`;
-  }
+  const expectedOrigin = resolveExpectedOrigin(req, parsedOrigin, hostHeader, rpId);
 
   return {
     rpId,
@@ -281,7 +286,7 @@ export async function finishPasskeyRegistration(
   const pending = pendingChallenges.get(challengeId);
   pendingChallenges.delete(challengeId);
 
-  if (!pending || pending.userId !== user.id || pending.expiresAt <= Date.now()) {
+  if (pending?.userId !== user.id || pending.expiresAt <= Date.now()) {
     throw new PasskeyChallengeError();
   }
 
