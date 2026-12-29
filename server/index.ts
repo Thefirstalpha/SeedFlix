@@ -44,6 +44,7 @@ if (!config.isTest) {
 
 const app: import('express').Express = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 app.use((_req, res, next) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');

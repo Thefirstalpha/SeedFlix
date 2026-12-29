@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { authentication, getUsers, resetAuth, withAdmin } from '../modules/auth';
-import { runInTransaction } from '../modules/db';
-import { createUser, deleteUser, getUser } from '../modules/user';
+import { createUser, deleteUser, getUser, updateUser } from '../modules/user';
 import { messages } from '../modules/i18n';
 import { getNotifications } from '../modules/notification';
 import { getDownloadsTransmission } from '../modules/transmission';
@@ -13,12 +12,10 @@ router.use(authentication);
 
 router.post('/user/accept-legal', (req, res) => {
   try {
-    runInTransaction(({ writeStore }) => {
-      let user = getUser(req.user.id);
-      if (!user) throw new Error('User not found');
-      user.flags.legalAccepted = true;
-      writeStore('user', user.id, user);
-    });
+    const user = getUser(req.user.id);
+    if (!user) throw new Error('User not found');
+    user.flags.legalAccepted = true;
+    updateUser(user);
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: messages.settings.failedUpdate });

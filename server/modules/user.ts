@@ -52,6 +52,33 @@ export function serializeUser(user: User): Record<string, any> {
   return copy;
 }
 
+export function sanitizeUser(user: User | null): Record<string, any> | null {
+  if (!user) return null;
+  const copy: any = JSON.parse(JSON.stringify(user));
+
+  if (copy.settings?.indexer) {
+    copy.settings.indexer.hasToken = Boolean(copy.settings.indexer.token?.trim());
+    delete copy.settings.indexer.token;
+  }
+  if (copy.settings?.transmission) {
+    copy.settings.transmission.hasPassword = Boolean(copy.settings.transmission.password?.trim());
+    delete copy.settings.transmission.password;
+  }
+  if (copy.settings?.ftp) {
+    copy.settings.ftp.hasPassword = Boolean(copy.settings.ftp.password?.trim());
+    copy.settings.ftp.hasPrivateKey = Boolean(copy.settings.ftp.privateKey?.trim());
+    copy.settings.ftp.hasPassphrase = Boolean(copy.settings.ftp.passphrase?.trim());
+    delete copy.settings.ftp.password;
+    delete copy.settings.ftp.privateKey;
+    delete copy.settings.ftp.passphrase;
+  }
+  if (copy.notifications?.discord?.webhookUrl) {
+    copy.notifications.discord.webhookUrl = 'configured';
+  }
+
+  return copy;
+}
+
 function parseOptionalPositiveNumber(value: unknown): number | null {
   if (value === undefined || value === null) return null;
   const num = Number(value);
