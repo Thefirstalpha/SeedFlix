@@ -30,6 +30,8 @@ import { SettingTransmission } from '../components/settings/SettingTransmission'
 import { SettingIndexer } from '../components/settings/SettingIndexer';
 import { SettingDatabase } from '../components/settings/SettingDatabase';
 import { SettingPassword } from '../components/settings/SettingPassword';
+import { SettingPasskeys } from '../components/settings/SettingPasskeys';
+import { SettingSessions } from '../components/settings/SettingSessions';
 import { SettingNotification } from '../components/settings/SettingNotification';
 import { SettingFtp } from '../components/settings/SettingFtp';
 import { SettingLogs } from '../components/settings/SettingLogs';
@@ -270,8 +272,8 @@ export function Settings() {
           </TabsList>
         </div>
 
-        <TabsContent value="general">
-          <Card className="border-blue-500/30 bg-blue-950/15 text-white mb-6">
+        <TabsContent value="general" className="space-y-6">
+          <Card className="border-blue-500/30 bg-blue-950/15 text-white">
             <CardHeader>
               <CardTitle className="text-blue-200">{t('settings.preferences.title')}</CardTitle>
               <CardDescription className="text-blue-100/70">
@@ -323,6 +325,8 @@ export function Settings() {
           </Card>
 
           <SettingPassword setup={false}></SettingPassword>
+          <SettingPasskeys />
+          <SettingSessions />
         </TabsContent>
 
         <TabsContent value="transmission">

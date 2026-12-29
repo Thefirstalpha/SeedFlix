@@ -54,6 +54,12 @@ export default [
 				Response: "readonly",
 				EventSource: "readonly",
 				MessageEvent: "readonly",
+				AbortController: "readonly",
+				Credential: "readonly",
+				CredentialRequestOptions: "readonly",
+				PublicKeyCredential: "readonly",
+				PublicKeyCredentialCreationOptions: "readonly",
+				PublicKeyCredentialRequestOptions: "readonly",
 				NodeJS: "readonly"
 			}
 		},

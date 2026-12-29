@@ -210,5 +210,166 @@ describe('Route: /api/auth', () => {
       expect(res.headers['set-cookie']).toBeDefined();
     });
   });
+
+  describe('Long & sliding sessions + /api/auth/sessions', () => {
+    it('should set a 90-day cookie when rememberMe is true and 24-hour cookie when false', async () => {
+      createUser('sessionUser', 'Secret123!');
+
+      const longRes = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'sessionUser', password: 'Secret123!', rememberMe: true });
+      expect(longRes.status).toBe(200);
+      expect(String(longRes.headers['set-cookie']?.[0] || '')).toContain('Max-Age=7776000');
+
+      const shortRes = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'sessionUser', password: 'Secret123!', rememberMe: false });
+      expect(shortRes.status).toBe(200);
+      expect(String(shortRes.headers['set-cookie']?.[0] || '')).toContain('Max-Age=86400');
+    });
+
+    it('should reject expired sessions and slide long sessions on activity', async () => {
+      const { user } = createUser('slidingUser', 'Secret123!');
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'slidingUser', password: 'Secret123!', rememberMe: true });
+      const cookie = String(loginRes.headers['set-cookie']?.[0] || '').split(';')[0];
+
+      // Simulate last_used_at > 2 hours ago to trigger sliding renewal
+      db.prepare(
+        "UPDATE auth_sessions SET last_used_at = datetime('now', '-2 hours'), expires_at = datetime('now', '+10 days') WHERE user_id = ?",
+      ).run(user.id);
+
+      const meRes = await request(app).get('/api/auth/me').set('Cookie', cookie);
+      expect(meRes.status).toBe(200);
+      expect(String(meRes.headers['set-cookie']?.[0] || '')).toContain('Max-Age=7776000');
+
+      // Force expiration in the past
+      db.prepare(
+        "UPDATE auth_sessions SET expires_at = datetime('now', '-1 minute') WHERE user_id = ?",
+      ).run(user.id);
+      const expiredRes = await request(app).get('/api/auth/me').set('Cookie', cookie);
+      expect(expiredRes.status).toBe(401);
+    });
+
+    it('should list active sessions and revoke individual or other sessions', async () => {
+      const { user } = createUser('multiDevice', 'Secret123!');
+      const cookieA = createSessionCookie(user.id);
+      const cookieB = createSessionCookie(user.id);
+      const cookieC = createSessionCookie(user.id);
+
+      const listRes = await request(app).get('/api/auth/sessions').set('Cookie', cookieA);
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.sessions).toHaveLength(3);
+      expect(listRes.body.sessions.filter((s: any) => s.isCurrent)).toHaveLength(1);
+
+      // Revoke all other sessions
+      const revokeOthersRes = await request(app).delete('/api/auth/sessions').set('Cookie', cookieA);
+      expect(revokeOthersRes.status).toBe(200);
+      expect(revokeOthersRes.body.revoked).toBe(2);
+
+      // Session A still works, B and C are revoked
+      expect((await request(app).get('/api/auth/me').set('Cookie', cookieA)).status).toBe(200);
+      expect((await request(app).get('/api/auth/me').set('Cookie', cookieB)).status).toBe(401);
+      expect((await request(app).get('/api/auth/me').set('Cookie', cookieC)).status).toBe(401);
+    });
+  });
+
+  describe('Passkey endpoints (/api/auth/passkeys)', () => {
+    it('should list passkeys with valid Base64URL userId and server rpId', async () => {
+      const { user } = createUser('passkeyUser');
+      const cookie = createSessionCookie(user.id);
+
+      const res = await request(app).get('/api/auth/passkeys').set('Cookie', cookie);
+      expect(res.status).toBe(200);
+      expect(res.body.rpId).toBeTruthy();
+      expect(res.body.userId).toMatch(/^[A-Za-z0-9_-]+$/);
+      expect(res.body.credentials).toEqual([]);
+    });
+
+    it('should generate registration and login options with challenge cookie', async () => {
+      const { user } = createUser('passkeyOptsUser');
+      const cookie = createSessionCookie(user.id);
+
+      const regRes = await request(app)
+        .post('/api/auth/passkeys/register/options')
+        .set('Cookie', cookie);
+      expect(regRes.status).toBe(200);
+      expect(regRes.body.challenge).toBeTruthy();
+      expect(regRes.body.rp?.id).toBeTruthy();
+      expect(regRes.body.authenticatorSelection?.residentKey).toBe('required');
+      const regSetCookies = Array.isArray(regRes.headers['set-cookie'])
+        ? regRes.headers['set-cookie'].join('; ')
+        : String(regRes.headers['set-cookie'] || '');
+      expect(regSetCookies).toContain('webauthn_challenge=');
+
+      const loginOptsRes = await request(app).post('/api/auth/passkeys/login/options');
+      expect(loginOptsRes.status).toBe(200);
+      expect(loginOptsRes.body.challenge).toBeTruthy();
+      expect(loginOptsRes.body.allowCredentials).toEqual([]);
+      expect(String(loginOptsRes.headers['set-cookie']?.[0] || '')).toContain('webauthn_challenge=');
+    });
+
+    it('should return 404 when verifying an unknown passkey credential ID', async () => {
+      const loginOptsRes = await request(app).post('/api/auth/passkeys/login/options');
+      const challengeCookie = String(loginOptsRes.headers['set-cookie']?.[0] || '').split(';')[0];
+
+      const verifyRes = await request(app)
+        .post('/api/auth/passkeys/login/verify')
+        .set('Cookie', challengeCookie)
+        .send({
+          credential: {
+            id: 'dW5rbm93bi1jcmVkLWlk',
+            rawId: 'dW5rbm93bi1jcmVkLWlk',
+            type: 'public-key',
+            response: {
+              clientDataJSON: 'e30',
+              authenticatorData: 'e30',
+              signature: 'e30',
+            },
+          },
+        });
+      expect(verifyRes.status).toBe(404);
+    });
+
+    it('should rename and delete own passkey while blocking other users', async () => {
+      const { user: owner } = createUser('pkOwner');
+      const { user: other } = createUser('pkOther');
+      const ownerCookie = createSessionCookie(owner.id);
+      const otherCookie = createSessionCookie(other.id);
+
+      const credId = 'dGVzdC1jcmVkLTE';
+      db.prepare(
+        `INSERT INTO auth_passkeys (id, user_id, public_key, counter, device_type, backed_up, transports_json, name)
+         VALUES (?, ?, ?, 0, 'multiDevice', 1, '["internal"]', 'Google Password Manager')`,
+      ).run(credId, owner.id, 'cHVibGljLWtleQ');
+
+      // Other user cannot rename or delete
+      const forbiddenRename = await request(app)
+        .patch(`/api/auth/passkeys/${credId}`)
+        .set('Cookie', otherCookie)
+        .send({ name: 'Hacked' });
+      expect(forbiddenRename.status).toBe(404);
+
+      // Owner can rename
+      const renameRes = await request(app)
+        .patch(`/api/auth/passkeys/${credId}`)
+        .set('Cookie', ownerCookie)
+        .send({ name: 'Mon Pixel' });
+      expect(renameRes.status).toBe(200);
+
+      const listRes = await request(app).get('/api/auth/passkeys').set('Cookie', ownerCookie);
+      expect(listRes.body.credentials[0].name).toBe('Mon Pixel');
+
+      // Owner can delete
+      const delRes = await request(app)
+        .delete(`/api/auth/passkeys/${credId}`)
+        .set('Cookie', ownerCookie);
+      expect(delRes.status).toBe(200);
+
+      const listAfter = await request(app).get('/api/auth/passkeys').set('Cookie', ownerCookie);
+      expect(listAfter.body.credentials).toHaveLength(0);
+    });
+  });
 });
 

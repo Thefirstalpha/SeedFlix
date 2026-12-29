@@ -11,7 +11,8 @@ interface AuthContextValue {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<AuthResponse>;
+  login: (username: string, password: string, rememberMe?: boolean) => Promise<AuthResponse>;
+  setAuthenticatedUser: (user: User | null) => void;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -45,10 +46,13 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       user,
       isAuthenticated: Boolean(user),
       isLoading,
-      login: async (username: string, password: string) => {
-        const response = await loginRequest(username, password);
+      login: async (username: string, password: string, rememberMe = true) => {
+        const response = await loginRequest(username, password, rememberMe);
         setUser(response.user || null);
         return response;
+      },
+      setAuthenticatedUser: (nextUser: User | null) => {
+        setUser(nextUser);
       },
       logout: async () => {
         await logoutRequest();

@@ -23,6 +23,26 @@ function ensureDatabaseDirectory(): void {
   }
 }
 
+function ensureAuthSessionsColumns(): void {
+  const columns = db.prepare('PRAGMA table_info(auth_sessions)').all() as Array<{ name: string }>;
+  const existing = new Set(columns.map((c) => c.name));
+  if (!existing.has('last_used_at')) {
+    db.exec('ALTER TABLE auth_sessions ADD COLUMN last_used_at TEXT');
+  }
+  if (!existing.has('expires_at')) {
+    db.exec('ALTER TABLE auth_sessions ADD COLUMN expires_at TEXT');
+  }
+  if (!existing.has('remember_me')) {
+    db.exec('ALTER TABLE auth_sessions ADD COLUMN remember_me INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!existing.has('user_agent')) {
+    db.exec('ALTER TABLE auth_sessions ADD COLUMN user_agent TEXT');
+  }
+  if (!existing.has('ip_address')) {
+    db.exec('ALTER TABLE auth_sessions ADD COLUMN ip_address TEXT');
+  }
+}
+
 export const initDB = () => {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
@@ -38,8 +58,28 @@ export const initDB = () => {
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
     token TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT,
+    expires_at TEXT,
+    remember_me INTEGER NOT NULL DEFAULT 1,
+    user_agent TEXT,
+    ip_address TEXT
 )`);
+  ensureAuthSessionsColumns();
+  db.exec(`CREATE TABLE IF NOT EXISTS auth_passkeys (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    public_key TEXT NOT NULL,
+    counter INTEGER NOT NULL DEFAULT 0,
+    device_type TEXT NOT NULL DEFAULT 'singleDevice',
+    backed_up INTEGER NOT NULL DEFAULT 0,
+    transports_json TEXT NOT NULL DEFAULT '[]',
+    aaguid TEXT,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT
+)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_auth_passkeys_user_id ON auth_passkeys(user_id)`);
   db.exec(`
 CREATE TABLE IF NOT EXISTS auth_users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -188,6 +228,7 @@ export function deleteStore(namespace: string, userId: number): number {
 export function resetDatabase() {
   db.exec('DELETE FROM kv_store');
   db.exec('DELETE FROM auth_sessions');
+  db.exec('DELETE FROM auth_passkeys');
   db.exec('DELETE FROM auth_users');
   db.exec('DELETE FROM notifications');
   db.exec('DELETE FROM indexer_availability');
@@ -205,7 +246,8 @@ export type ManagedTableName =
   | 'kv_store'
   | 'notifications'
   | 'auth_users'
-  | 'auth_sessions';
+  | 'auth_sessions'
+  | 'auth_passkeys';
 
 interface TableSpec {
   columns: string[];
@@ -284,14 +326,26 @@ const MANAGED_TABLES: Record<ManagedTableName, TableSpec> = {
     deleteSql: null,
   },
   auth_sessions: {
-    columns: ['id', 'user_id', 'created_at'],
+    columns: ['id', 'user_id', 'created_at', 'last_used_at', 'expires_at', 'remember_me'],
     searchColumns: ['id', 'CAST(user_id AS TEXT)'],
     deletable: true,
     primaryKey: 'id',
     countSql: 'SELECT COUNT(*) AS cnt FROM auth_sessions',
-    selectSql: 'SELECT id, user_id, created_at FROM auth_sessions',
+    selectSql:
+      'SELECT id, user_id, created_at, last_used_at, expires_at, remember_me FROM auth_sessions',
     orderBySql: 'ORDER BY created_at DESC LIMIT ? OFFSET ?',
     deleteSql: 'DELETE FROM auth_sessions WHERE id = ?',
+  },
+  auth_passkeys: {
+    columns: ['id', 'user_id', 'name', 'device_type', 'backed_up', 'created_at', 'last_used_at'],
+    searchColumns: ['id', 'name', 'CAST(user_id AS TEXT)'],
+    deletable: true,
+    primaryKey: 'id',
+    countSql: 'SELECT COUNT(*) AS cnt FROM auth_passkeys',
+    selectSql:
+      'SELECT id, user_id, name, device_type, backed_up, created_at, last_used_at FROM auth_passkeys',
+    orderBySql: 'ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    deleteSql: 'DELETE FROM auth_passkeys WHERE id = ?',
   },
 };
 

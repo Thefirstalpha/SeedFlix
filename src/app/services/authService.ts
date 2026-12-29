@@ -68,14 +68,158 @@ export async function getCurrentAuth(): Promise<AuthResponse> {
   }
 }
 
-export async function login(username: string, password: string) {
+export async function login(username: string, password: string, rememberMe = true) {
   const response = await fetch(`${AUTH_BASE}/login`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, rememberMe }),
   });
   return parseJson<AuthResponse>(response);
+}
+
+export interface ActiveSession {
+  id: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  rememberMe: boolean;
+  userAgent: string | null;
+  ipAddress: string | null;
+  isCurrent: boolean;
+}
+
+export async function listActiveSessions() {
+  const response = await fetch(`${AUTH_BASE}/sessions`, {
+    credentials: 'include',
+  });
+  return parseJson<{ sessions: ActiveSession[] }>(response);
+}
+
+export async function revokeSession(sessionId: string) {
+  const response = await fetch(`${AUTH_BASE}/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseJson<{ ok: boolean; loggedOut: boolean }>(response);
+}
+
+export async function revokeOtherSessions() {
+  const response = await fetch(`${AUTH_BASE}/sessions`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseJson<{ ok: boolean; revoked: number }>(response);
+}
+
+export interface PasskeyCredentialSummary {
+  id: string;
+  name: string;
+  aaguid: string | null;
+  deviceType: string;
+  backedUp: boolean;
+  transports: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface PasskeyListResponse {
+  rpId: string;
+  userId: string;
+  credentials: PasskeyCredentialSummary[];
+}
+
+export async function listPasskeys() {
+  const response = await fetch(`${AUTH_BASE}/passkeys`, {
+    credentials: 'include',
+  });
+  return parseJson<PasskeyListResponse>(response);
+}
+
+export async function getPasskeyRegistrationOptions() {
+  const response = await fetch(`${AUTH_BASE}/passkeys/register/options`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseJson<Record<string, unknown>>(response);
+}
+
+export async function verifyPasskeyRegistration(
+  credential: Record<string, unknown>,
+  name?: string,
+): Promise<{ ok: boolean; status: number; passkey?: PasskeyCredentialSummary; error?: string }> {
+  const response = await fetch(`${AUTH_BASE}/passkeys/register/verify`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential, name }),
+  });
+
+  let data: { ok?: boolean; passkey?: PasskeyCredentialSummary; error?: string } = {};
+  try {
+    data = await response.json();
+  } catch {
+    // Ignore JSON parse errors on failed response
+  }
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    passkey: data.passkey,
+    error: data.error,
+  };
+}
+
+export async function renamePasskey(id: string, name: string) {
+  const response = await fetch(`${AUTH_BASE}/passkeys/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  return parseJson<{ ok: boolean }>(response);
+}
+
+export async function deletePasskey(id: string) {
+  const response = await fetch(`${AUTH_BASE}/passkeys/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseJson<{ ok: boolean }>(response);
+}
+
+export async function getPasskeyLoginOptions() {
+  const response = await fetch(`${AUTH_BASE}/passkeys/login/options`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseJson<Record<string, unknown>>(response);
+}
+
+export async function verifyPasskeyLogin(
+  credential: Record<string, unknown>,
+  rememberMe = true,
+): Promise<{ ok: boolean; status: number; user?: User | null; error?: string }> {
+  const response = await fetch(`${AUTH_BASE}/passkeys/login/verify`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential, rememberMe }),
+  });
+
+  let data: AuthResponse & { error?: string } = {};
+  try {
+    data = await response.json();
+  } catch {
+    // Ignore JSON parse errors on failed response
+  }
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    user: data.user,
+    error: data.error,
+  };
 }
 
 export async function logout() {

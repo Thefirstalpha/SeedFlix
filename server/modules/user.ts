@@ -237,6 +237,7 @@ export const deleteUser = (id: number) => {
   return runInTransaction(() => {
     db.prepare('DELETE FROM auth_users WHERE user_id = ?').run(id);
     db.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM auth_passkeys WHERE user_id = ?').run(id);
     db.prepare('DELETE FROM kv_store WHERE user_id = ?').run(id);
   });
 };
