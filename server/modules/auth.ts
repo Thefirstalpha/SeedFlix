@@ -1,10 +1,14 @@
 import { NextFunction, Request, Response } from 'express';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { config } from '../config';
-import { db, runInTransaction } from './db';
+import { db } from './db';
 import { getUser, updateUser } from './user';
 import { messages } from './i18n';
 import { ErrorCode } from './errors';
+
+const LEGACY_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 15;
+const PURGE_INTERVAL_MS = 1000 * 60 * 60;
+let lastPurgeAt = 0;
 
 export interface ActiveSessionSummary {
   id: string;
@@ -17,6 +21,10 @@ export interface ActiveSessionSummary {
   isCurrent: boolean;
 }
 
+export function hashSessionToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 export function formatSqliteUtcDatetime(date: Date): string {
   return date.toISOString().slice(0, 19).replace('T', ' ');
 }
@@ -26,6 +34,22 @@ function parseSqliteUtcDatetime(value: string | null | undefined): Date | null {
   const iso = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
   const parsed = new Date(iso);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function purgeExpiredSessions(): number {
+  const info = db
+    .prepare(
+      "DELETE FROM auth_sessions WHERE (expires_at IS NOT NULL AND expires_at < datetime('now')) OR (expires_at IS NULL AND created_at < datetime('now', '-15 days'))",
+    )
+    .run();
+  lastPurgeAt = Date.now();
+  return Number(info.changes) || 0;
+}
+
+function purgeExpiredSessionsIfNeeded(): void {
+  if (Date.now() - lastPurgeAt >= PURGE_INTERVAL_MS) {
+    purgeExpiredSessions();
+  }
 }
 
 export function getSessionCookieOptions(req: Request, maxAgeMs = config.longSessionDurationMs) {
@@ -44,8 +68,11 @@ export function createSession(
   userId: number,
   rememberMe = true,
 ): { id: string; token: string; expiresAt: string } {
+  purgeExpiredSessionsIfNeeded();
+
   const id = randomBytes(16).toString('hex');
   const token = randomBytes(24).toString('hex');
+  const tokenHash = hashSessionToken(token);
   const durationMs = rememberMe ? config.longSessionDurationMs : config.shortSessionDurationMs;
   const now = new Date();
   const nowSql = formatSqliteUtcDatetime(now);
@@ -59,7 +86,17 @@ export function createSession(
   db.prepare(
     `INSERT INTO auth_sessions (id, user_id, token, created_at, last_used_at, expires_at, remember_me, user_agent, ip_address)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, userId, token, nowSql, nowSql, expiresAtSql, rememberMe ? 1 : 0, userAgent, ipAddress);
+  ).run(
+    id,
+    userId,
+    tokenHash,
+    nowSql,
+    nowSql,
+    expiresAtSql,
+    rememberMe ? 1 : 0,
+    userAgent,
+    ipAddress,
+  );
 
   if (typeof res.cookie === 'function') {
     res.cookie('session', token, getSessionCookieOptions(req, durationMs));
@@ -68,32 +105,49 @@ export function createSession(
   return { id, token, expiresAt: expiresAtSql };
 }
 
+function isSessionExpired(
+  session: { created_at: string; expires_at: string | null },
+  nowMs: number,
+): boolean {
+  if (session.expires_at) {
+    const expiresAt = parseSqliteUtcDatetime(session.expires_at);
+    return Boolean(expiresAt && expiresAt.getTime() < nowMs);
+  }
+  const createdAt = parseSqliteUtcDatetime(session.created_at);
+  return Boolean(createdAt && nowMs - createdAt.getTime() > LEGACY_SESSION_MAX_AGE_MS);
+}
+
 export const authentication = (req: Request, res: Response, next: NextFunction) => {
-  // Authentication Middleware
+  // Authentication Middleware (read-only lookup; no global DELETE per request)
   const sessionToken = req.cookies['session'];
-  if (!sessionToken) {
+  if (!sessionToken || typeof sessionToken !== 'string') {
     return res.status(401).json({ error: messages.auth.authRequired });
   }
-  const session = runInTransaction(() => {
-    db.exec(
-      "DELETE FROM auth_sessions WHERE (expires_at IS NOT NULL AND expires_at < datetime('now')) OR (expires_at IS NULL AND created_at < datetime('now', '-15 days'))",
-    );
-    return db
-      .prepare(
-        'SELECT id, user_id, created_at, last_used_at, expires_at, remember_me FROM auth_sessions WHERE token = ?',
-      )
-      .get(sessionToken) as
-      | {
-          id: string;
-          user_id: number;
-          created_at: string;
-          last_used_at: string | null;
-          expires_at: string | null;
-          remember_me: number | null;
-        }
-      | undefined;
-  });
+
+  const tokenHash = hashSessionToken(sessionToken);
+  const session = db
+    .prepare(
+      'SELECT id, user_id, token, created_at, last_used_at, expires_at, remember_me FROM auth_sessions WHERE token = ? OR token = ?',
+    )
+    .get(tokenHash, sessionToken) as
+    | {
+        id: string;
+        user_id: number;
+        token: string;
+        created_at: string;
+        last_used_at: string | null;
+        expires_at: string | null;
+        remember_me: number | null;
+      }
+    | undefined;
+
   if (!session) {
+    return res.status(401).json({ error: messages.auth.authRequired });
+  }
+
+  const now = new Date();
+  if (isSessionExpired(session, now.getTime())) {
+    db.prepare('DELETE FROM auth_sessions WHERE id = ?').run(session.id);
     return res.status(401).json({ error: messages.auth.authRequired });
   }
 
@@ -103,8 +157,12 @@ export const authentication = (req: Request, res: Response, next: NextFunction) 
     return res.status(401).json({ error: messages.auth.failedReadSession });
   }
 
+  // Transparently migrate legacy plain-text session tokens to SHA-256 hash
+  if (session.token !== tokenHash) {
+    db.prepare('UPDATE auth_sessions SET token = ? WHERE id = ?').run(tokenHash, session.id);
+  }
+
   // Sliding expiration for long ("remember me") sessions, and periodic last_used_at tracking
-  const now = new Date();
   const lastUsed = parseSqliteUtcDatetime(session.last_used_at);
   const shouldRefresh =
     !lastUsed ||
@@ -227,8 +285,10 @@ export function verifyPasswordHash(password: string, salt: string, expectedHash:
 
 export function revokeUserSessions(userId: number, exceptToken?: string): void {
   if (exceptToken) {
-    db.prepare('DELETE FROM auth_sessions WHERE user_id = ? AND token != ?').run(
+    const exceptHash = hashSessionToken(exceptToken);
+    db.prepare('DELETE FROM auth_sessions WHERE user_id = ? AND token NOT IN (?, ?)').run(
       userId,
+      exceptHash,
       exceptToken,
     );
   } else {

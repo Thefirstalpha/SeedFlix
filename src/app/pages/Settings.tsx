@@ -25,6 +25,7 @@ import {
   resetSettings
 } from '../services/authService';
 import { SettingTMDB } from '../components/settings/SettingTMDB';
+import { SettingWebAuthn } from '../components/settings/SettingWebAuthn';
 import { SettingUsers } from '../components/settings/SettingUsers';
 import { SettingTransmission } from '../components/settings/SettingTransmission';
 import { SettingIndexer } from '../components/settings/SettingIndexer';
@@ -353,6 +354,7 @@ export function Settings() {
 
             <TabsContent value="global" className="space-y-6">
               <SettingTMDB></SettingTMDB>
+              <SettingWebAuthn />
             </TabsContent>
 
             <TabsContent value="users">

@@ -20,9 +20,11 @@ vi.mock('@simplewebauthn/server', async () => {
 import {
   clearPasskeyChallenges,
   deleteUserPasskey,
+  detectWebAuthnFromRequest,
   finishPasskeyAuthentication,
   finishPasskeyRegistration,
   getPasskeyUserId,
+  getPendingChallengeCount,
   getUserPasskeys,
   PasskeyChallengeError,
   PasskeyNotFoundError,
@@ -30,7 +32,9 @@ import {
   resolveWebAuthnContext,
   startPasskeyAuthentication,
   startPasskeyRegistration,
+  validateWebAuthnConfigInput,
 } from '../../../server/modules/passkey';
+import { updateGlobalConfig } from '../../../server/modules/setting';
 
 function makeReq(overrides: Partial<Request> = {}): Request {
   return {
@@ -99,6 +103,49 @@ describe('passkey module', () => {
 
       process.env.WEBAUTHN_ORIGIN = 'https://single.example.com';
       expect(resolveWebAuthnContext(makeReq()).expectedOrigin).toBe('https://single.example.com');
+    });
+
+    it('should ignore forged Origin header that does not match Host header', () => {
+      const detected = detectWebAuthnFromRequest(
+        makeReq({
+          headers: {
+            host: 'seedflix.mydomain.fr',
+            origin: 'https://evil.attacker.com',
+            'x-forwarded-proto': 'https',
+          },
+        }),
+      );
+      expect(detected.rpId).toBe('seedflix.mydomain.fr');
+      expect(detected.origin).toBe('https://seedflix.mydomain.fr');
+    });
+
+    it('should prioritize admin GlobalConfig overrides over env and request detection', () => {
+      process.env.WEBAUTHN_RP_ID = 'env.example.com';
+      process.env.WEBAUTHN_ORIGIN = 'https://env.example.com';
+      updateGlobalConfig({
+        webauthnRpId: 'admin.example.com',
+        webauthnOrigin: 'https://admin.example.com',
+      });
+
+      const ctx = resolveWebAuthnContext(makeReq({ headers: { host: 'local.test' } }));
+      expect(ctx.rpId).toBe('admin.example.com');
+      expect(ctx.expectedOrigin).toBe('https://admin.example.com');
+    });
+
+    it('should validate WebAuthn admin configuration inputs', () => {
+      expect(validateWebAuthnConfigInput('', '')).toEqual({
+        webauthnRpId: null,
+        webauthnOrigin: null,
+      });
+      expect(
+        validateWebAuthnConfigInput('SeedFlix.Example.com', 'https://seedflix.example.com/path'),
+      ).toEqual({
+        webauthnRpId: 'seedflix.example.com',
+        webauthnOrigin: 'https://seedflix.example.com',
+      });
+      expect(() => validateWebAuthnConfigInput('https://bad-rpid.com', '')).toThrow();
+      expect(() => validateWebAuthnConfigInput('', 'not-a-url')).toThrow();
+      expect(() => validateWebAuthnConfigInput('', 'ftp://invalid-proto.com')).toThrow();
     });
   });
 
@@ -239,6 +286,7 @@ describe('passkey module', () => {
       ).rejects.toThrow(PasskeyChallengeError);
 
       const authStart = await startPasskeyAuthentication(req);
+      expect(getPendingChallengeCount()).toBeGreaterThanOrEqual(1);
       await expect(
         finishPasskeyAuthentication(authStart.challengeId, { id: 'bm90LWZvdW5k' } as any),
       ).rejects.toThrow(PasskeyNotFoundError);

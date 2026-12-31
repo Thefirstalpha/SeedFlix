@@ -66,6 +66,7 @@ export const initDB = () => {
     ip_address TEXT
 )`);
   ensureAuthSessionsColumns();
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_sessions_token ON auth_sessions(token)`);
   db.exec(`CREATE TABLE IF NOT EXISTS auth_passkeys (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,

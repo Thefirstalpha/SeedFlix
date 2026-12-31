@@ -3,8 +3,11 @@ import { db, initDB, resetDatabase } from '../../../server/modules/db';
 import {
   authentication,
   createAuth,
+  createSession,
   getUsers,
   hashPassword,
+  hashSessionToken,
+  purgeExpiredSessions,
   resetAuth,
   resetPassword,
   withAdmin,
@@ -123,6 +126,32 @@ describe('auth module', () => {
       expect(req.user).toBeDefined();
       expect(req.user.id).toBe(testUser.id);
       expect(req.user.username).toBe('validSessionUser');
+
+      // Legacy plain token should have been transparently migrated to SHA-256 hash
+      const row = db
+        .prepare('SELECT token FROM auth_sessions WHERE id = ?')
+        .get('session-valid') as any;
+      expect(row.token).toBe(hashSessionToken('valid-token-123'));
+      expect(row.token).not.toBe('valid-token-123');
+    });
+
+    it('should store new session tokens as SHA-256 hashes and purge expired sessions', () => {
+      const { user } = createUser('hashedSessionUser', 'password');
+      const req: any = { headers: {}, ip: '127.0.0.1', secure: false };
+      const res: any = { cookie: vi.fn() };
+
+      const created = createSession(req, res, user.id, true);
+      const row = db.prepare('SELECT token FROM auth_sessions WHERE id = ?').get(created.id) as any;
+      expect(row.token).toBe(hashSessionToken(created.token));
+      expect(row.token).not.toBe(created.token);
+
+      db.prepare(
+        "INSERT INTO auth_sessions (id, user_id, token, created_at, expires_at) VALUES ('expired-1', ?, 'expired-hash', datetime('now', '-2 days'), datetime('now', '-1 hour'))",
+      ).run(user.id);
+
+      const purged = purgeExpiredSessions();
+      expect(purged).toBe(1);
+      expect(db.prepare('SELECT id FROM auth_sessions WHERE id = ?').get(created.id)).toBeDefined();
     });
   });
 
