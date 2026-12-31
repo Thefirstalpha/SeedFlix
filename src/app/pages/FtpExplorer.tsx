@@ -165,8 +165,8 @@ function MoveDialog({
             const result = await listDirectory(p);
             setBrowseItems(sortItems(result).filter((i) => i.isDirectory));
             setBrowsePath(p);
-        } catch (e: any) {
-            setError(e.message);
+        } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : String(e));
         } finally {
             setBrowseLoading(false);
         }
@@ -181,8 +181,8 @@ function MoveDialog({
         try {
             await onMove(browsePath);
             onClose();
-        } catch (e: any) {
-            setError(e.message);
+        } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : String(e));
             setMoving(false);
         }
     };
@@ -494,8 +494,8 @@ export function FtpExplorer() {
             lruSet(dirCache.current, targetPath, sorted);
             setItems(sorted);
             prefetchNeighbours(targetPath, sorted);
-        } catch (e: any) {
-            if (!cached) setError(e.message || 'Erreur lors du chargement.');
+        } catch (e: unknown) {
+            if (!cached) setError(e instanceof Error ? e.message : 'Erreur lors du chargement.');
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -579,9 +579,9 @@ export function FtpExplorer() {
                 // Mettre à jour le cache avec la version courante
                 dirCache.current.set(path, applyDelete(dirCache.current.get(path) ?? []));
             }
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => sortItems([...prev, ...toDelete]));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         }
     };
 
@@ -613,9 +613,9 @@ export function FtpExplorer() {
         try {
             await renameItem(oldFull, newFull);
             dirCache.current.set(path, applyRename(dirCache.current.get(path) ?? []));
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => sortItems(prev.map(i => i.name === trimmed ? { ...i, name: oldName } : i)));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         } finally {
             setActionInProgress(null);
         }
@@ -640,9 +640,9 @@ export function FtpExplorer() {
                 setItems(prev => sortItems([...prev, ...toRestore]));
                 setError(`${result.failed.length} élément(s) n'ont pas pu être déplacés.`);
             }
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => sortItems([...prev, ...toMove]));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         }
     };
 
@@ -661,9 +661,9 @@ export function FtpExplorer() {
         try {
             await makeDirectory(fullPath);
             dirCache.current.set(path, sortItems([...(dirCache.current.get(path) ?? []), newEntry]));
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => prev.filter(i => i.name !== name));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         } finally {
             setActionInProgress(null);
         }
@@ -680,8 +680,8 @@ export function FtpExplorer() {
             await uploadFile(remotePath, file, setUploadProgress);
             const newEntry: FtpFileInfo = { name: file.name, type: 1, size: file.size, rawModifiedAt: '', isDirectory: false, isFile: true, isSymbolicLink: false };
             setItems(prev => sortItems([...prev.filter(i => i.name !== file.name), newEntry]));
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : String(err));
         } finally {
             setUploadProgress(null);
             if (uploadInputRef.current) uploadInputRef.current.value = '';

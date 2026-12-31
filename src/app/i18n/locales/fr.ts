@@ -1,6 +1,4 @@
-import { I18nMessages } from "../LanguageProvider";
-
-const fr : I18nMessages = {
+const fr = {
   common: {
     appName: 'SeedFlix',
     save: 'Enregistrer',
@@ -22,6 +20,10 @@ const fr : I18nMessages = {
     wishlistRemoved: '"{{title}}" retiré de la wishlist',
     wishlistUpdateError: 'Erreur lors de la modification de la wishlist',
     noPoster: 'Affiche indisponible',
+    errorTitle: 'Une erreur est survenue',
+    errorDescription: 'Cette page a rencontré une erreur inattendue.',
+    retry: 'Réessayer',
+    backHome: "Retour à l'accueil",
   },
   auth: {
     adminRequired: "Seul l'administrateur peut effectuer cette action",
@@ -46,11 +48,13 @@ const fr : I18nMessages = {
     settings: 'Paramètres',
     logout: 'Déconnexion',
     openMenu: 'Ouvrir le menu',
+    reconnecting: 'Reconnexion temps réel...',
     copyright: '© {{year}} {{appName}}',
     footer: 'Obtenir un film ne devrait jamais dépasser sa durée.',
     toasts: {
       oneNew: 'Nouvelle notification',
       manyNew: '{{count}} nouvelles notifications',
+      manyNewDesc: '{{message}} (et {{count}} autre(s))',
       updatesAvailable: "Une mise à jour est disponible dans l'onglet Notifications.",
     },
   },
@@ -233,6 +237,12 @@ const fr : I18nMessages = {
     removeWithData: 'Supprimer + fichiers',
     dontTrack: 'Ne plus suivre',
     loadFailed: 'Impossible de charger les téléchargements',
+    priorityUpdated: 'Priorité de téléchargement modifiée',
+    priorityUpdateError: 'Erreur lors du changement de priorité',
+    filesLoading: 'Chargement de la liste des fichiers...',
+    filesSaved: 'Sélection des fichiers enregistrée',
+    filesUpdateError: 'Erreur lors de la mise à jour des fichiers',
+    turtleToggleError: 'Erreur lors du changement du Mode Tortue',
     confirmDeleteWithData: {
       title: 'Supprimer le torrent et ses fichiers ?',
       description: 'Le torrent sera retiré du client et les fichiers téléchargés seront définitivement effacés du disque. Cette action est irréversible.',

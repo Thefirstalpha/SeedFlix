@@ -23,7 +23,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
-import { useI18n } from '../i18n/LanguageProvider';
+import { useI18n, type Translator } from '../i18n/LanguageProvider';
+import {
+  computeUploadEfficiency,
+  formatAddedDate,
+  formatEta,
+  formatRate,
+  formatSize,
+} from '../utils/downloadFormatters';
 import {
   getTorrentDownloads,
   pauseTorrent,
@@ -40,84 +47,6 @@ import { toast } from 'sonner';
 
 import { useRealtime } from '../context/RealtimeContext';
 
-function formatRate(bytesPerSec: number) {
-  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) {
-    return '0 B/s';
-  }
-
-  const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
-  let value = bytesPerSec;
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index += 1;
-  }
-
-  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[index]}`;
-}
-
-function formatSize(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return '0 B';
-  }
-
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index += 1;
-  }
-
-  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[index]}`;
-}
-
-function formatAddedDate(timestamp: number, unknownLabel: string) {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) {
-    return unknownLabel;
-  }
-
-  try {
-    return new Date(timestamp * 1000).toLocaleString();
-  } catch {
-    return unknownLabel;
-  }
-}
-
-function formatEta(seconds: number, unknownLabel: string, finishedLabel: string) {
-  if (!Number.isFinite(seconds) || seconds < 0) {
-    return unknownLabel;
-  }
-  if (seconds === 0) {
-    return finishedLabel;
-  }
-
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-
-  if (h > 0) {
-    return `${h}h ${m}m`;
-  }
-  if (m > 0) {
-    return `${m}m ${s}s`;
-  }
-
-  return `${s}s`;
-}
-
-// Go envoyés par jour depuis l'ajout : indique quels torrents rapportent le plus d'upload.
-function computeUploadEfficiency(uploadedEver: number, addedDate: number): number | null {
-  if (!Number.isFinite(addedDate) || addedDate <= 0) {
-    return null;
-  }
-
-  const safeUploaded = Number.isFinite(uploadedEver) && uploadedEver > 0 ? uploadedEver : 0;
-  const daysSinceAdded = Math.max((Date.now() / 1000 - addedDate) / 86400, 1 / 24);
-  const uploadedGB = safeUploaded / 1024 ** 3;
-  return uploadedGB / daysSinceAdded;
-}
-
 function DownloadCard({
   item,
   t,
@@ -133,7 +62,7 @@ function DownloadCard({
   onMoveQueue,
 }: Readonly<{
   item: TorrentDownloadItem;
-  t: any;
+  t: Translator;
   isComplete: (item: TorrentDownloadItem) => boolean;
   isActiveDownload: (item: TorrentDownloadItem) => boolean;
   actionInProgress: string | null;
@@ -552,7 +481,7 @@ function DownloadsDeleteModal({
 }
 
 export function Downloads() {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const { downloads: realtimeDownloads, stats: realtimeStats, isConnected } = useRealtime();
   const [downloads, setDownloads] = useState<TorrentDownloadItem[]>([]);
   const [stats, setStats] = useState<TorrentStatsResponse | null>(null);
@@ -591,14 +520,10 @@ export function Downloads() {
   const handleMoveQueue = async (id: number, action: 'up' | 'down') => {
     try {
       await moveTorrentQueue(id, action);
-      toast.success(
-        language === 'fr'
-          ? 'Priorité de téléchargement modifiée'
-          : 'Download priority updated',
-      );
+      toast.success(t('downloads.priorityUpdated'));
       void loadDownloads(showAllTorrentsRef.current, true);
     } catch {
-      toast.error('Erreur lors du changement de priorité');
+      toast.error(t('downloads.priorityUpdateError'));
     }
   };
 

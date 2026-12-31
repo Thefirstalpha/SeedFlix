@@ -1,4 +1,4 @@
-import { I18nMessages } from "../LanguageProvider";
+import type { I18nMessages } from '../LanguageProvider';
 
 const en: I18nMessages = {
   common: {
@@ -22,6 +22,10 @@ const en: I18nMessages = {
     wishlistRemoved: '"{{title}}" removed from wishlist',
     wishlistUpdateError: 'Failed to update wishlist',
     noPoster: 'No poster',
+    errorTitle: 'Something went wrong',
+    errorDescription: 'This page encountered an unexpected error.',
+    retry: 'Try again',
+    backHome: 'Back to home',
   },
   auth: {
     adminRequired: 'Only the administrator can perform this action',
@@ -46,11 +50,13 @@ const en: I18nMessages = {
     settings: 'Settings',
     logout: 'Log out',
     openMenu: 'Open menu',
+    reconnecting: 'Reconnecting live updates...',
     copyright: '© {{year}} {{appName}}',
     footer: 'Getting a movie should never take longer than its runtime.',
     toasts: {
       oneNew: 'New notification',
       manyNew: '{{count}} new notifications',
+      manyNewDesc: '{{message}} (and {{count}} more)',
       updatesAvailable: 'An update is available in the Notifications tab.',
     },
   },
@@ -232,6 +238,12 @@ const en: I18nMessages = {
     removeWithData: 'Delete + files',
     dontTrack: "Don't track",
     loadFailed: 'Failed to load downloads',
+    priorityUpdated: 'Download priority updated',
+    priorityUpdateError: 'Failed to update download priority',
+    filesLoading: 'Loading file list...',
+    filesSaved: 'File selection saved',
+    filesUpdateError: 'Failed to update files',
+    turtleToggleError: 'Failed to toggle Turtle Mode',
     confirmDeleteWithData: {
       title: 'Delete the torrent and its files?',
       description: 'The torrent will be removed from the client and the downloaded files will be permanently deleted from disk. This action cannot be undone.',

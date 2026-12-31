@@ -69,10 +69,18 @@ export function SettingTransmission({ setup, onComplete }: Readonly<SettingTrans
             headers: { 'Content-Type': 'application/json' },
         }).then(async (response) => {
             if (response.ok) {
-                const data: any = await response.json();
+                const data = (await response.json()) as {
+                    host?: string;
+                    port?: number | null;
+                    authRequired?: boolean;
+                    username?: string;
+                    hasPassword?: boolean;
+                    moviesFolder?: string;
+                    seriesFolder?: string;
+                } | null;
                 if (data != null) {
                     setTorrentUrl(data.host || '');
-                    setTorrentPort(data.port);
+                    setTorrentPort(data.port ?? null);
                     setTorrentAuthRequired(data.authRequired || false);
                     setTorrentUsername(data.username || '');
                     setTorrentPassword('');

@@ -24,9 +24,10 @@ export interface MediaCardData {
 interface MediaCardProps {
   item: MediaCardData;
   type: 'movie' | 'series';
+  priority?: boolean;
 }
 
-export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
+export function MediaCard({ item, type, priority = false }: Readonly<MediaCardProps>) {
   const { t, language } = useI18n();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const isSeries = type === 'series';
@@ -70,6 +71,7 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
             src={item.poster}
             title={item.title}
             type={type}
+            priority={priority}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
           />
 

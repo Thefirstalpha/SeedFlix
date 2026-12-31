@@ -89,11 +89,14 @@ export function emitToAllUsers(event: SSEEventName, data: unknown) {
   }
 }
 
-export async function buildUserStatusBar(userId: number): Promise<UserStatusBar> {
+export async function buildUserStatusBar(
+  userId: number,
+  prefetchedManagedTorrents?: TorrentDownloadItem[],
+): Promise<UserStatusBar> {
   // Téléchargements actifs
   let downloads = 0;
   try {
-    const torrents = await getDownloadsTransmission(userId, {});
+    const torrents = prefetchedManagedTorrents ?? (await getDownloadsTransmission(userId, {}));
     downloads = torrents.filter((t) => t.leftUntilDone > 0 && !t.isFinished).length;
   } catch {
     /* Transmission non configuré ou inaccessible */
@@ -125,10 +128,13 @@ export async function buildUserStatusBar(userId: number): Promise<UserStatusBar>
   };
 }
 
-export async function emitStatusBar(userId: number) {
+export async function emitStatusBar(
+  userId: number,
+  prefetchedManagedTorrents?: TorrentDownloadItem[],
+) {
   if (!clients.has(userId)) return;
   try {
-    const statusBar = await buildUserStatusBar(userId);
+    const statusBar = await buildUserStatusBar(userId, prefetchedManagedTorrents);
     emitToUser(userId, 'statusBar', statusBar);
   } catch (err) {
     console.error(`Failed to emit statusBar to user ${userId}:`, err);

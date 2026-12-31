@@ -25,6 +25,7 @@ import { config } from './config';
 import { ErrorCode } from './modules/errors';
 
 import { Logger } from './logger';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -93,8 +94,21 @@ app.use((req, res, next) => {
   res.sendFile(path.join(clientDistDir, 'index.html'));
 });
 
+function resolveCookieSecret(): string {
+  const configured = process.env.COOKIE_SECRET?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[Security] COOKIE_SECRET is not set; using an ephemeral random secret. Set COOKIE_SECRET in your environment for persistent signed cookies across restarts.',
+    );
+  }
+  return randomBytes(32).toString('hex');
+}
+
 app.use(express.json());
-app.use(cookieParser(process.env.COOKIE_SECRET || 'development-secret'));
+app.use(cookieParser(resolveCookieSecret()));
 
 app.use(Logger.express());
 

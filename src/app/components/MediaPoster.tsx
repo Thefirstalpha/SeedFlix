@@ -8,6 +8,19 @@ interface MediaPosterProps {
   type: 'movie' | 'series';
   className?: string;
   compact?: boolean;
+  priority?: boolean;
+  sizes?: string;
+}
+
+const TMDB_POSTER_URL_RE = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+|original)(\/.+)$/;
+
+export function buildTmdbPosterSrcSet(url: string): string | undefined {
+  const match = TMDB_POSTER_URL_RE.exec(url);
+  if (!match) {
+    return undefined;
+  }
+  const [, base, path] = match;
+  return `${base}w185${path} 185w, ${base}w342${path} 342w, ${base}w500${path} 500w`;
 }
 
 export function MediaPoster({
@@ -16,6 +29,8 @@ export function MediaPoster({
   type,
   className = 'w-full h-full object-cover',
   compact = false,
+  priority = false,
+  sizes,
 }: Readonly<MediaPosterProps>) {
   const { t } = useI18n();
   const [hasError, setHasError] = useState(false);
@@ -57,11 +72,18 @@ export function MediaPoster({
     );
   }
 
+  const srcSet = buildTmdbPosterSrcSet(normalizedSrc);
+  const resolvedSizes =
+    sizes ?? (compact ? '96px' : '(max-width: 640px) 45vw, (max-width: 1024px) 25vw, 220px');
+
   return (
     <img
       src={normalizedSrc}
+      srcSet={srcSet}
+      sizes={srcSet ? resolvedSizes : undefined}
       alt={title}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
       decoding="async"
       onError={() => setHasError(true)}
       className={className}

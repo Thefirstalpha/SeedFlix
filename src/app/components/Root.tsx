@@ -1,4 +1,4 @@
-import { Download, HardDrive, Heart, LogOut, Settings, User, Bell, Menu } from 'lucide-react';
+import { Download, HardDrive, Heart, LogOut, Settings, User, Bell, Menu, WifiOff } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
@@ -307,7 +307,7 @@ export function Root() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const currentYear = new Date().getFullYear();
-  const { statusBar } = useRealtime();
+  const { statusBar, isConnected } = useRealtime();
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const previousUnreadCountRef = useRef(0);
   const { resetSearchState } = useSearchState();
@@ -411,10 +411,24 @@ export function Root() {
         <header className="border-b border-white/10 backdrop-blur-sm bg-black/20 sticky top-0 z-50">
           <div className="container mx-auto px-4 py-2.5 sm:py-3.5">
             <div className="flex items-center justify-between">
-              <Link to="/" className="flex items-center gap-2.5 sm:gap-3 hover:opacity-80 transition-opacity" onClick={() => resetSearchState()}>
-                <img src="/favicon.svg" alt="SeedFlix" className="h-8 w-8 sm:h-10 sm:w-10 rounded-sm" />
-                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tighter">SeedFlix</h1>
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link to="/" className="flex items-center gap-2.5 sm:gap-3 hover:opacity-80 transition-opacity" onClick={() => resetSearchState()}>
+                  <img src="/favicon.svg" alt="SeedFlix" className="h-8 w-8 sm:h-10 sm:w-10 rounded-sm" />
+                  <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tighter">SeedFlix</h1>
+                </Link>
+
+                {canShowNavigationActions && !isConnected && (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-medium animate-pulse"
+                    role="status"
+                    aria-live="polite"
+                    title={t('root.reconnecting')}
+                  >
+                    <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">{t('root.reconnecting')}</span>
+                  </span>
+                )}
+              </div>
 
               <DesktopNav {...navProps} />
               <MobileNav {...navProps} />

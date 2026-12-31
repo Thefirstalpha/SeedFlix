@@ -1,20 +1,60 @@
 import { lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { Loader2 } from 'lucide-react';
+import { RouteErrorFallback } from './components/ErrorBoundary';
 import { RequireAuth } from './components/RequireAuth';
 import { Root } from './components/Root';
 
-const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
-const MovieDetails = lazy(() => import('./pages/MovieDetails').then((m) => ({ default: m.MovieDetails })));
-const SeriesDetails = lazy(() => import('./pages/SeriesDetails').then((m) => ({ default: m.SeriesDetails })));
-const WishList = lazy(() => import('./pages/WishList').then((m) => ({ default: m.WishList })));
-const Downloads = lazy(() => import('./pages/Downloads').then((m) => ({ default: m.Downloads })));
-const FtpExplorer = lazy(() => import('./pages/FtpExplorer').then((m) => ({ default: m.FtpExplorer })));
-const Notifications = lazy(() => import('./pages/Notifications'));
-const InitialSetup = lazy(() => import('./pages/InitialSetup').then((m) => ({ default: m.InitialSetup })));
-const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
-const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })));
-const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m.NotFound })));
+const CHUNK_RELOAD_KEY = 'seedflix:chunk-reload';
+
+function lazyWithRetry<T extends ComponentType<Record<string, never>>>(
+  importer: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    try {
+      const mod = await importer();
+      window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      return mod;
+    } catch (error) {
+      const hasReloaded = window.sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
+      if (!hasReloaded) {
+        window.sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+        window.location.reload();
+        return new Promise<never>(() => {});
+      }
+      window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      throw error;
+    }
+  });
+}
+
+const Home = lazyWithRetry(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const MovieDetails = lazyWithRetry(() =>
+  import('./pages/MovieDetails').then((m) => ({ default: m.MovieDetails })),
+);
+const SeriesDetails = lazyWithRetry(() =>
+  import('./pages/SeriesDetails').then((m) => ({ default: m.SeriesDetails })),
+);
+const WishList = lazyWithRetry(() =>
+  import('./pages/WishList').then((m) => ({ default: m.WishList })),
+);
+const Downloads = lazyWithRetry(() =>
+  import('./pages/Downloads').then((m) => ({ default: m.Downloads })),
+);
+const FtpExplorer = lazyWithRetry(() =>
+  import('./pages/FtpExplorer').then((m) => ({ default: m.FtpExplorer })),
+);
+const Notifications = lazyWithRetry(() => import('./pages/Notifications'));
+const InitialSetup = lazyWithRetry(() =>
+  import('./pages/InitialSetup').then((m) => ({ default: m.InitialSetup })),
+);
+const Settings = lazyWithRetry(() =>
+  import('./pages/Settings').then((m) => ({ default: m.Settings })),
+);
+const Login = lazyWithRetry(() => import('./pages/Login').then((m) => ({ default: m.Login })));
+const NotFound = lazyWithRetry(() =>
+  import('./pages/NotFound').then((m) => ({ default: m.NotFound })),
+);
 
 function PageLoader() {
   return (
@@ -38,6 +78,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     Component: Root,
+    ErrorBoundary: RouteErrorFallback,
     children: [
       { path: 'login', Component: withSuspense(Login) },
       {
