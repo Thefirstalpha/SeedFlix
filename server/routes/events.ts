@@ -18,8 +18,8 @@ router.get('/events', async (req, res) => {
   });
 
   // Flush headers if available
-  if (typeof (res as any).flushHeaders === 'function') {
-    (res as any).flushHeaders();
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
   }
 
   // Register client

@@ -1,9 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 
-export const cacheStore = new Map<string, any>();
+interface CacheEntry {
+  data: unknown;
+  expire: number;
+}
 
-export function generateCacheKey(req: any): string {
-  const query = req.query && typeof req.query === 'object' ? { ...req.query } : req.query;
+export const cacheStore = new Map<string, CacheEntry>();
+
+export function generateCacheKey(req: Pick<Request, 'path' | 'query' | 'body'>): string {
+  const query =
+    req.query && typeof req.query === 'object'
+      ? { ...(req.query as Record<string, unknown>) }
+      : req.query;
   if (query && typeof query === 'object' && 'refresh' in query) {
     delete query.refresh;
   }
@@ -26,7 +34,7 @@ export function cache(ttl: number = 60) {
 
     const originalJson = res.json.bind(res);
 
-    res.json = (body: any) => {
+    res.json = (body: unknown) => {
       const status = res.statusCode;
 
       // Cache uniquement si status 2xx

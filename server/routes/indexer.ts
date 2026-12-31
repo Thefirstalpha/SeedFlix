@@ -138,13 +138,15 @@ router.post('/indexer/availability/batch', async (req, res) => {
   const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
   const items: AvailabilityBatchItemQuery[] = rawItems
     .slice(0, 200)
-    .filter(
-      (item: any): item is AvailabilityBatchItemQuery =>
-        item &&
-        (item.type === 'movie' || item.type === 'series') &&
-        Number.isFinite(Number(item.tmdbId)) &&
-        Number(item.tmdbId) > 0,
-    )
+    .filter((item: unknown): item is AvailabilityBatchItemQuery => {
+      if (!item || typeof item !== 'object') return false;
+      const candidate = item as Record<string, unknown>;
+      return (
+        (candidate.type === 'movie' || candidate.type === 'series') &&
+        Number.isFinite(Number(candidate.tmdbId)) &&
+        Number(candidate.tmdbId) > 0
+      );
+    })
     .map((item: AvailabilityBatchItemQuery) => ({
       type: item.type,
       tmdbId: Number(item.tmdbId),

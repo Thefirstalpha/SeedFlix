@@ -5,8 +5,8 @@ interface Translation {
   };
   common: {};
   auth: {
-    userNotFound: any;
-    cannotModifyAdmin: any;
+    userNotFound: string;
+    cannotModifyAdmin: string;
     usernameRequired: string;
     authRequired: string;
     adminRequired: string;
@@ -16,8 +16,8 @@ interface Translation {
     usernameAlreadyExists: string;
   };
   settings: {
-    failedUpdateSettings: any;
-    failedLoadSettings: any;
+    failedUpdateSettings: string;
+    failedLoadSettings: string;
     transmission: {
       actionFailed: string;
       invalidUrl: string;

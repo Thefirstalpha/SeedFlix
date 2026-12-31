@@ -17,11 +17,11 @@ import type {
 } from '../../../common/trackers';
 import type {
   AvailabilityBatchItemQuery,
-  AvailabilityCatalogItem,
   IndexerAvailabilitySummary,
 } from '../../../common/indexer';
 import { TMDB_IMAGE_BASE_URL, TMDB_POSTER_SIZE } from '../config/tmdb';
-import { getAvailabilityBatch, getAvailableCatalog } from '../services/availabilityService';
+import { getAvailabilityBatch } from '../services/availabilityService';
+import { useAvailableCatalog } from '../hooks/useAvailableCatalog';
 import { Button } from '../components/ui/button';
 import { HomeSearchBar } from '../components/home/HomeSearchBar';
 import { HomeFiltersModal } from '../components/home/HomeFiltersModal';
@@ -83,24 +83,10 @@ export function Home() {
   const [watchedMap, setWatchedMap] = useState<TrackerWatchedMap>({ movies: [], series: [] });
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, IndexerAvailabilitySummary>>({});
   const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState(0);
-  const [availableCatalogRefreshTick, setAvailableCatalogRefreshTick] = useState(0);
-  const [hasPendingAvailableUpdates, setHasPendingAvailableUpdates] = useState(false);
-  const [availableCatalogItems, setAvailableCatalogItems] = useState<AvailabilityCatalogItem[]>([]);
-  const [availableCatalogPage, setAvailableCatalogPage] = useState(1);
-  const [availableCatalogTotalPages, setAvailableCatalogTotalPages] = useState(1);
-  const [availableCatalogTotal, setAvailableCatalogTotal] = useState(0);
-  const [isLoadingAvailableCatalog, setIsLoadingAvailableCatalog] = useState(false);
-  const [isLoadingMoreAvailableCatalog, setIsLoadingMoreAvailableCatalog] = useState(false);
-
-  const isAvailableCatalogModeRef = useRef(false);
-  const isLoadingMoreAvailableRef = useRef(false);
 
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const handleAvailabilityUpdate = () => {
-      if (isAvailableCatalogModeRef.current) {
-        setHasPendingAvailableUpdates(true);
-      }
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         setAvailabilityRefreshTick((prev) => prev + 1);
@@ -457,9 +443,18 @@ export function Home() {
   };
 
   const isAvailableCatalogMode = availabilityFilter === 'available_only';
-  isAvailableCatalogModeRef.current = isAvailableCatalogMode;
   const shouldShowSearchResults = Boolean(hasActiveSearch || isSearching);
   const isTrackerViewActive = trackerFilter !== 'none';
+
+  const availableCatalog = useAvailableCatalog({
+    enabled: isAvailableCatalogMode && !isTrackerViewActive,
+    contentFilter,
+    query: stableSearchQuery,
+    genreFilter,
+    yearFrom,
+    yearTo,
+    minRating,
+  });
 
   const watchedMovieSet = useMemo(() => new Set(watchedMap.movies), [watchedMap.movies]);
   const watchedSeriesSet = useMemo(() => new Set(watchedMap.series), [watchedMap.series]);
@@ -558,108 +553,9 @@ export function Home() {
     availabilityRefreshTick,
   ]);
 
-  useEffect(() => {
-    if (!isAvailableCatalogMode || isTrackerViewActive) {
-      return;
-    }
-
-    let isMounted = true;
-    setIsLoadingAvailableCatalog(true);
-    setHasPendingAvailableUpdates(false);
-    void getAvailableCatalog({
-      type: contentFilter,
-      page: 1,
-      limit: 24,
-      q: stableSearchQuery,
-      genre: genreFilter,
-      yearFrom,
-      yearTo,
-      minRating,
-    })
-      .then((res) => {
-        if (!isMounted) return;
-        setAvailableCatalogItems(res.items);
-        setAvailableCatalogPage(res.page);
-        setAvailableCatalogTotalPages(res.totalPages);
-        setAvailableCatalogTotal(res.total);
-      })
-      .catch((error) => {
-        console.error('Error loading available catalog:', error);
-        if (isMounted) {
-          setAvailableCatalogItems([]);
-          setAvailableCatalogTotal(0);
-        }
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingAvailableCatalog(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [
-    isAvailableCatalogMode,
-    isTrackerViewActive,
-    contentFilter,
-    stableSearchQuery,
-    genreFilter,
-    yearFrom,
-    yearTo,
-    minRating,
-    availableCatalogRefreshTick,
-  ]);
-
-  const loadMoreAvailableCatalog = useCallback(async () => {
-    if (
-      isLoadingMoreAvailableRef.current ||
-      isLoadingMoreAvailableCatalog ||
-      availableCatalogPage >= availableCatalogTotalPages
-    ) {
-      return;
-    }
-    const nextPage = availableCatalogPage + 1;
-    isLoadingMoreAvailableRef.current = true;
-    setIsLoadingMoreAvailableCatalog(true);
-    try {
-      const res = await getAvailableCatalog({
-        type: contentFilter,
-        page: nextPage,
-        limit: 24,
-        q: stableSearchQuery,
-        genre: genreFilter,
-        yearFrom,
-        yearTo,
-        minRating,
-      });
-      setAvailableCatalogItems((prev) => {
-        const seen = new Set(prev.map((item) => `${item.type}:${item.tmdbId}`));
-        const uniqueNew = res.items.filter((item) => !seen.has(`${item.type}:${item.tmdbId}`));
-        return [...prev, ...uniqueNew];
-      });
-      setAvailableCatalogPage(res.page);
-      setAvailableCatalogTotalPages(res.totalPages);
-      setAvailableCatalogTotal(res.total);
-    } catch (error) {
-      console.error('Error loading more available catalog:', error);
-    } finally {
-      isLoadingMoreAvailableRef.current = false;
-      setIsLoadingMoreAvailableCatalog(false);
-    }
-  }, [
-    isLoadingMoreAvailableCatalog,
-    availableCatalogPage,
-    availableCatalogTotalPages,
-    contentFilter,
-    stableSearchQuery,
-    genreFilter,
-    yearFrom,
-    yearTo,
-    minRating,
-  ]);
-
   const availableCatalogGridItems: GridMediaItem[] = useMemo(
     () =>
-      availableCatalogItems.map((item) => ({
+      availableCatalog.items.map((item) => ({
         type: item.type,
         data: {
           id: item.tmdbId,
@@ -675,7 +571,7 @@ export function Home() {
           availability: item.availability,
         },
       })),
-    [availableCatalogItems, watchedMovieSet, watchedSeriesSet, t],
+    [availableCatalog.items, watchedMovieSet, watchedSeriesSet, t],
   );
 
   const shouldHideUnavailable = availabilityFilter === 'hide_unavailable';
@@ -849,9 +745,9 @@ export function Home() {
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-2xl font-semibold text-white">
               {language === 'fr' ? 'Disponibles sur l’indexer' : 'Available on indexer'}
-              {!isLoadingAvailableCatalog && (
+              {!availableCatalog.isLoading && (
                 <span className="ml-2 text-sm font-normal text-white/50">
-                  ({availableCatalogTotal})
+                  ({availableCatalog.total})
                 </span>
               )}
             </h3>
@@ -859,19 +755,19 @@ export function Home() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setAvailableCatalogRefreshTick((prev) => prev + 1)}
-              disabled={isLoadingAvailableCatalog}
+              onClick={availableCatalog.refresh}
+              disabled={availableCatalog.isLoading}
               className={`gap-2 ${
-                hasPendingAvailableUpdates
+                availableCatalog.hasPendingUpdates
                   ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
                   : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
               }`}
             >
               <RefreshCw
-                className={`w-4 h-4 ${isLoadingAvailableCatalog ? 'animate-spin' : ''}`}
+                className={`w-4 h-4 ${availableCatalog.isLoading ? 'animate-spin' : ''}`}
               />
               {t('common.refresh')}
-              {hasPendingAvailableUpdates && (
+              {availableCatalog.hasPendingUpdates && (
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               )}
             </Button>
@@ -879,11 +775,11 @@ export function Home() {
           <MediaGridSection
             items={availableCatalogGridItems}
             viewMode={viewMode}
-            isLoading={isLoadingAvailableCatalog}
+            isLoading={availableCatalog.isLoading}
             showTypeBadge={contentFilter === 'all'}
-            hasMore={availableCatalogPage < availableCatalogTotalPages}
-            onLoadMore={() => void loadMoreAvailableCatalog()}
-            isLoadingMore={isLoadingMoreAvailableCatalog}
+            hasMore={availableCatalog.hasMore}
+            onLoadMore={() => void availableCatalog.loadMore()}
+            isLoadingMore={availableCatalog.isLoadingMore}
             emptyMessage={
               language === 'fr'
                 ? 'Aucun média disponible en cache pour ces filtres'
