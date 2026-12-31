@@ -88,6 +88,10 @@ export function LanguageProvider({ children }: Readonly<{ children: ReactNode }>
     setLanguage(settingsLanguage);
   }, [user]);
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const value = useMemo<I18nContextValue>(
     () => ({
       language,
@@ -97,7 +101,7 @@ export function LanguageProvider({ children }: Readonly<{ children: ReactNode }>
         return interpolate(resolveKey(dictionary, key), vars);
       },
       availableLanguages: [
-        { code: 'fr', label: 'Francais' },
+        { code: 'fr', label: 'Français' },
         { code: 'en', label: 'English' },
       ],
     }),
@@ -128,6 +132,16 @@ export interface I18nMessages {
     remove: string;
     delete: string;
     loading: string;
+    refresh?: string;
+    watched: string;
+    loadMoreResults: string;
+    noResultsFound: string;
+    wishlistAdd: string;
+    wishlistRemove: string;
+    wishlistAdded: string;
+    wishlistRemoved: string;
+    wishlistUpdateError: string;
+    noPoster: string;
   };
   auth: {
     adminRequired: string;
@@ -146,6 +160,7 @@ export interface I18nMessages {
   };
   root: {
     downloads: string;
+    files: string;
     wishlist: string;
     notifications: string;
     settings: string;

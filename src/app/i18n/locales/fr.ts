@@ -13,6 +13,15 @@ const fr : I18nMessages = {
     delete: 'Supprimer',
     loading: 'Chargement...',
     refresh: 'Actualiser',
+    watched: 'Vu',
+    loadMoreResults: 'Charger plus de résultats',
+    noResultsFound: 'Aucun résultat trouvé',
+    wishlistAdd: 'Ajouter à la wishlist',
+    wishlistRemove: 'Retirer de la wishlist',
+    wishlistAdded: '"{{title}}" ajouté à la wishlist',
+    wishlistRemoved: '"{{title}}" retiré de la wishlist',
+    wishlistUpdateError: 'Erreur lors de la modification de la wishlist',
+    noPoster: 'Affiche indisponible',
   },
   auth: {
     adminRequired: "Seul l'administrateur peut effectuer cette action",
@@ -31,6 +40,7 @@ const fr : I18nMessages = {
   },
   root: {
     downloads: 'Téléchargements',
+    files: 'Mes fichiers',
     wishlist: 'Ma liste',
     notifications: 'Notifications',
     settings: 'Paramètres',
@@ -718,6 +728,18 @@ const fr : I18nMessages = {
       revokedSuccess: 'Session révoquée.',
       revokedOthersSuccess: 'Les autres sessions ont été déconnectées.',
       failed: 'Impossible de gérer les sessions.',
+    },
+    webauthn: {
+      title: 'Passkeys / WebAuthn (domaine et origine)',
+      description:
+        'Par défaut, le domaine (RP ID) et l’origine sont détectés automatiquement depuis le serveur. Vous pouvez les forcer ici si vous utilisez un reverse proxy spécifique ou plusieurs sous-domaines.',
+      rpIdLabel: 'RP ID (domaine sans protocole ni port)',
+      originLabel: 'Origine(s) autorisée(s) (séparées par des virgules)',
+      detected: 'Valeur active par défaut',
+      autoHint: 'Laissez vide pour utiliser la détection automatique (ou les variables WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN).',
+      save: 'Enregistrer',
+      saved: 'Configuration Passkeys / WebAuthn enregistrée.',
+      failed: 'Impossible de mettre à jour la configuration WebAuthn.',
     },
     api: {
       common: {

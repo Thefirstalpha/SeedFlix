@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { Button } from '../ui/button';
+import { useI18n } from '../../i18n/LanguageProvider';
 import { MediaCard, MediaCardData } from '../MediaCard';
 import { MediaListItem } from '../MediaListItem';
 import { MediaCardSkeleton } from '../MediaCardSkeleton';
@@ -27,12 +28,14 @@ export function MediaGridSection({
   items,
   viewMode,
   isLoading = false,
-  emptyMessage = 'Aucun résultat trouvé',
+  emptyMessage,
   showTypeBadge = false,
   hasMore = false,
   onLoadMore,
   isLoadingMore = false,
 }: Readonly<MediaGridSectionProps>) {
+  const { t } = useI18n();
+  const resolvedEmptyMessage = emptyMessage ?? t('common.noResultsFound');
   return (
     <section className="space-y-4">
       {title && <h3 className="text-2xl font-semibold text-white">{title}</h3>}
@@ -88,17 +91,17 @@ export function MediaGridSection({
                 {isLoadingMore ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Chargement...
+                    {t('common.loading')}
                   </>
                 ) : (
-                  'Charger plus de résultats'
+                  t('common.loadMoreResults')
                 )}
               </Button>
             </div>
           )}
         </>
       ) : (
-        <p className="text-white/60 py-6 text-center">{emptyMessage}</p>
+        <p className="text-white/60 py-6 text-center">{resolvedEmptyMessage}</p>
       )}
     </section>
   );

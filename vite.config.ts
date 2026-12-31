@@ -33,12 +33,22 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            return 'vendor';
+          if (!id.includes('node_modules')) {
+            return;
           }
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router/')) {
+            return 'react-vendor';
+          }
+          if (id.includes('/@radix-ui/')) {
+            return 'radix-vendor';
+          }
+          if (id.includes('/lucide-react/')) {
+            return 'lucide-vendor';
+          }
+          return 'vendor';
         },
       },
     },
-    chunkSizeWarningLimit: 1024, // 1 Mo
+    chunkSizeWarningLimit: 600,
   },
 })

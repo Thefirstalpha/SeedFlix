@@ -17,7 +17,7 @@ export function MediaPoster({
   className = 'w-full h-full object-cover',
   compact = false,
 }: Readonly<MediaPosterProps>) {
-  const { language } = useI18n();
+  const { t } = useI18n();
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function MediaPoster({
       ? 'from-cyan-950/80 via-slate-900 to-slate-950'
       : 'from-purple-950/80 via-slate-900 to-slate-950';
     const iconColorClass = isSeries ? 'text-cyan-400/70' : 'text-purple-400/70';
-    const noPosterLabel = language === 'fr' ? 'Affiche indisponible' : 'No poster';
+    const noPosterLabel = t('common.noPoster');
 
     return (
       <div
@@ -62,6 +62,7 @@ export function MediaPoster({
       src={normalizedSrc}
       alt={title}
       loading="lazy"
+      decoding="async"
       onError={() => setHasError(true)}
       className={className}
     />

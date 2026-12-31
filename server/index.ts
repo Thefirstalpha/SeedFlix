@@ -3,6 +3,7 @@
 
 import { NextFunction, Request, Response } from 'express';
 
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import { router as authRouter } from './routes/auth';
 import { router as wishlistRouter } from './routes/wishlist';
@@ -48,16 +49,47 @@ app.set('trust proxy', 1);
 
 app.use((_req, res, next) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
   next();
 });
 
-app.use(express.static(clientDistDir));
+app.use(
+  compression({
+    filter: (req, res) => {
+      if (req.path === '/api/events' || req.headers.accept === 'text/event-stream') {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  }),
+);
+
+app.use(
+  '/assets',
+  express.static(path.join(clientDistDir, 'assets'), {
+    maxAge: '1y',
+    immutable: true,
+  }),
+);
+
+app.use(
+  express.static(clientDistDir, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  }),
+);
 app.use((req, res, next) => {
   if (req.path.startsWith('/api')) {
     next();
     return;
   }
 
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(clientDistDir, 'index.html'));
 });
 

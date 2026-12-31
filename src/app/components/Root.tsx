@@ -1,6 +1,6 @@
 import { Download, HardDrive, Heart, LogOut, Settings, User, Bell, Menu } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
-import { Outlet, Link, useLocation, useNavigate } from 'react-router';
+import { Outlet, Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LanguageProvider';
 import { Button } from './ui/button';
@@ -15,6 +15,7 @@ interface NavigationProps {
   downloadsCount: number;
   wishlistCount: number;
   wishlistTarget: string;
+  isWishlistActive: boolean;
   unreadNotificationsCount: number;
   isAuthenticated: boolean;
   user: ReturnType<typeof useAuth>['user'];
@@ -24,6 +25,15 @@ interface NavigationProps {
   onOpenSettings: () => void;
   onLogout: () => void;
 }
+
+const desktopNavBase =
+  'flex items-center gap-2 px-3 py-2 lg:px-4 rounded-lg transition-colors border';
+const desktopNavInactive = 'bg-white/5 hover:bg-white/10 border-white/10';
+const desktopNavActive = 'bg-white/15 border-white/30 ring-1 ring-white/20';
+
+const mobileNavBase = 'flex items-center justify-between rounded-lg border px-3 py-2 transition-colors';
+const mobileNavInactive = 'border-white/10 bg-white/5 hover:bg-white/10';
+const mobileNavActive = 'border-white/30 bg-white/15';
 
 function hasStorageConfigured(user: ReturnType<typeof useAuth>['user']): boolean {
   const ftp = user?.settings?.ftp;
@@ -38,6 +48,7 @@ function DesktopNav({
   downloadsCount,
   wishlistCount,
   wishlistTarget,
+  isWishlistActive,
   unreadNotificationsCount,
   isAuthenticated,
   user,
@@ -51,9 +62,11 @@ function DesktopNav({
 
   return (
     <div className="hidden items-center gap-3 md:flex">
-      <Link
+      <NavLink
         to="/downloads"
-        className="flex items-center gap-2 px-3 py-2 lg:px-4 rounded-lg bg-white/5 hover:bg-white/10 transition-colors border border-white/10"
+        className={({ isActive }) =>
+          `${desktopNavBase} ${isActive ? desktopNavActive : desktopNavInactive}`
+        }
       >
         <Download className="w-5 h-5 text-cyan-300" />
         <span className="hidden text-white font-medium lg:inline">{t('root.downloads')}</span>
@@ -62,21 +75,24 @@ function DesktopNav({
             {downloadsCount}
           </span>
         )}
-      </Link>
+      </NavLink>
 
       {hasStorageConfigured(user) && (
-        <Link
+        <NavLink
           to="/files"
-          className="flex items-center gap-2 px-3 py-2 lg:px-4 rounded-lg bg-white/5 hover:bg-white/10 transition-colors border border-white/10"
+          className={({ isActive }) =>
+            `${desktopNavBase} ${isActive ? desktopNavActive : desktopNavInactive}`
+          }
         >
           <HardDrive className="w-5 h-5 text-emerald-400" />
-          <span className="hidden text-white font-medium lg:inline">Mes fichiers</span>
-        </Link>
+          <span className="hidden text-white font-medium lg:inline">{t('root.files')}</span>
+        </NavLink>
       )}
 
       <Link
         to={wishlistTarget}
-        className="flex items-center gap-2 px-3 py-2 lg:px-4 rounded-lg bg-white/5 hover:bg-white/10 transition-colors border border-white/10"
+        aria-current={isWishlistActive ? 'page' : undefined}
+        className={`${desktopNavBase} ${isWishlistActive ? desktopNavActive : desktopNavInactive}`}
       >
         <Heart
           className={`w-5 h-5 ${wishlistCount > 0 ? 'text-purple-400 fill-purple-400' : 'text-white'}`}
@@ -89,10 +105,14 @@ function DesktopNav({
         )}
       </Link>
 
-      <Link
+      <NavLink
         to="/notifications"
         aria-label={t('root.notifications')}
-        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors border border-white/10 self-stretch"
+        className={({ isActive }) =>
+          `flex items-center gap-2 px-4 py-2 rounded-lg transition-colors border self-stretch ${
+            isActive ? desktopNavActive : desktopNavInactive
+          }`
+        }
       >
         <Bell className="w-5 h-5 text-amber-300" />
         {unreadNotificationsCount > 0 && (
@@ -100,7 +120,7 @@ function DesktopNav({
             {unreadNotificationsCount}
           </span>
         )}
-      </Link>
+      </NavLink>
 
       {isAuthenticated ? (
         <div ref={userMenuRef} className="relative self-stretch flex items-stretch">
@@ -151,6 +171,7 @@ function MobileNav({
   downloadsCount,
   wishlistCount,
   wishlistTarget,
+  isWishlistActive,
   unreadNotificationsCount,
   user,
   onOpenSettings,
@@ -180,9 +201,11 @@ function MobileNav({
             {canShowNavigationActions && (
               <>
                 <SheetClose asChild>
-                  <Link
+                  <NavLink
                     to="/downloads"
-                    className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                    className={({ isActive }) =>
+                      `${mobileNavBase} ${isActive ? mobileNavActive : mobileNavInactive}`
+                    }
                   >
                     <span className="flex items-center gap-2">
                       <Download className="w-4 h-4 text-cyan-300" />
@@ -193,25 +216,30 @@ function MobileNav({
                         {downloadsCount}
                       </span>
                     )}
-                  </Link>
+                  </NavLink>
                 </SheetClose>
 
                 {hasStorageConfigured(user) && (
                   <SheetClose asChild>
-                    <Link
+                    <NavLink
                       to="/files"
-                      className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                      className={({ isActive }) =>
+                        `flex items-center gap-2 rounded-lg border px-3 py-2 transition-colors ${
+                          isActive ? mobileNavActive : mobileNavInactive
+                        }`
+                      }
                     >
                       <HardDrive className="w-4 h-4 text-emerald-400" />
-                      Mes fichiers
-                    </Link>
+                      {t('root.files')}
+                    </NavLink>
                   </SheetClose>
                 )}
 
                 <SheetClose asChild>
                   <Link
                     to={wishlistTarget}
-                    className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                    aria-current={isWishlistActive ? 'page' : undefined}
+                    className={`${mobileNavBase} ${isWishlistActive ? mobileNavActive : mobileNavInactive}`}
                   >
                     <span className="flex items-center gap-2">
                       <Heart
@@ -228,9 +256,11 @@ function MobileNav({
                 </SheetClose>
 
                 <SheetClose asChild>
-                  <Link
+                  <NavLink
                     to="/notifications"
-                    className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                    className={({ isActive }) =>
+                      `${mobileNavBase} ${isActive ? mobileNavActive : mobileNavInactive}`
+                    }
                   >
                     <span className="flex items-center gap-2">
                       <Bell className="w-4 h-4 text-amber-300" />
@@ -241,7 +271,7 @@ function MobileNav({
                         {unreadNotificationsCount}
                       </span>
                     )}
-                  </Link>
+                  </NavLink>
                 </SheetClose>
               </>
             )}
@@ -283,7 +313,8 @@ export function Root() {
   const { resetSearchState } = useSearchState();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
-  const wishlistTarget = location.pathname === '/wishlist' ? '/' : '/wishlist';
+  const isWishlistActive = location.pathname === '/wishlist';
+  const wishlistTarget = isWishlistActive ? '/' : '/wishlist';
   const {
     user,
     isAuthenticated,
@@ -363,6 +394,7 @@ export function Root() {
     downloadsCount,
     wishlistCount,
     wishlistTarget,
+    isWishlistActive,
     unreadNotificationsCount,
     isAuthenticated,
     user,
