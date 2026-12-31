@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { useI18n } from '../../i18n/LanguageProvider';
@@ -36,6 +37,33 @@ export function MediaGridSection({
 }: Readonly<MediaGridSectionProps>) {
   const { t } = useI18n();
   const resolvedEmptyMessage = emptyMessage ?? t('common.noResultsFound');
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const onLoadMoreRef = useRef(onLoadMore);
+  onLoadMoreRef.current = onLoadMore;
+
+  useEffect(() => {
+    if (!hasMore || !onLoadMoreRef.current || isLoading || isLoadingMore) {
+      return;
+    }
+    const target = loadMoreRef.current;
+    if (!target || typeof window.IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMoreRef.current?.();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasMore, isLoading, isLoadingMore, items.length]);
   return (
     <section className="space-y-4">
       {title && <h3 className="text-2xl font-semibold text-white">{title}</h3>}
@@ -81,7 +109,7 @@ export function MediaGridSection({
           )}
 
           {hasMore && onLoadMore && (
-            <div className="flex justify-center pt-6">
+            <div ref={loadMoreRef} className="flex justify-center pt-6">
               <Button
                 type="button"
                 variant="outline"

@@ -83,6 +83,8 @@ export function Home() {
   const [watchedMap, setWatchedMap] = useState<TrackerWatchedMap>({ movies: [], series: [] });
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, IndexerAvailabilitySummary>>({});
   const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState(0);
+  const [availableCatalogRefreshTick, setAvailableCatalogRefreshTick] = useState(0);
+  const [hasPendingAvailableUpdates, setHasPendingAvailableUpdates] = useState(false);
   const [availableCatalogItems, setAvailableCatalogItems] = useState<AvailabilityCatalogItem[]>([]);
   const [availableCatalogPage, setAvailableCatalogPage] = useState(1);
   const [availableCatalogTotalPages, setAvailableCatalogTotalPages] = useState(1);
@@ -90,12 +92,23 @@ export function Home() {
   const [isLoadingAvailableCatalog, setIsLoadingAvailableCatalog] = useState(false);
   const [isLoadingMoreAvailableCatalog, setIsLoadingMoreAvailableCatalog] = useState(false);
 
+  const isAvailableCatalogModeRef = useRef(false);
+  const isLoadingMoreAvailableRef = useRef(false);
+
   useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const handleAvailabilityUpdate = () => {
-      setAvailabilityRefreshTick((prev) => prev + 1);
+      if (isAvailableCatalogModeRef.current) {
+        setHasPendingAvailableUpdates(true);
+      }
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        setAvailabilityRefreshTick((prev) => prev + 1);
+      }, 2500);
     };
     window.addEventListener('seedflix:availability-updated', handleAvailabilityUpdate);
     return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
       window.removeEventListener('seedflix:availability-updated', handleAvailabilityUpdate);
     };
   }, []);
@@ -444,6 +457,7 @@ export function Home() {
   };
 
   const isAvailableCatalogMode = availabilityFilter === 'available_only';
+  isAvailableCatalogModeRef.current = isAvailableCatalogMode;
   const shouldShowSearchResults = Boolean(hasActiveSearch || isSearching);
   const isTrackerViewActive = trackerFilter !== 'none';
 
@@ -551,6 +565,7 @@ export function Home() {
 
     let isMounted = true;
     setIsLoadingAvailableCatalog(true);
+    setHasPendingAvailableUpdates(false);
     void getAvailableCatalog({
       type: contentFilter,
       page: 1,
@@ -591,14 +606,19 @@ export function Home() {
     yearFrom,
     yearTo,
     minRating,
-    availabilityRefreshTick,
+    availableCatalogRefreshTick,
   ]);
 
-  const loadMoreAvailableCatalog = async () => {
-    if (isLoadingMoreAvailableCatalog || availableCatalogPage >= availableCatalogTotalPages) {
+  const loadMoreAvailableCatalog = useCallback(async () => {
+    if (
+      isLoadingMoreAvailableRef.current ||
+      isLoadingMoreAvailableCatalog ||
+      availableCatalogPage >= availableCatalogTotalPages
+    ) {
       return;
     }
     const nextPage = availableCatalogPage + 1;
+    isLoadingMoreAvailableRef.current = true;
     setIsLoadingMoreAvailableCatalog(true);
     try {
       const res = await getAvailableCatalog({
@@ -611,16 +631,31 @@ export function Home() {
         yearTo,
         minRating,
       });
-      setAvailableCatalogItems((prev) => [...prev, ...res.items]);
+      setAvailableCatalogItems((prev) => {
+        const seen = new Set(prev.map((item) => `${item.type}:${item.tmdbId}`));
+        const uniqueNew = res.items.filter((item) => !seen.has(`${item.type}:${item.tmdbId}`));
+        return [...prev, ...uniqueNew];
+      });
       setAvailableCatalogPage(res.page);
       setAvailableCatalogTotalPages(res.totalPages);
       setAvailableCatalogTotal(res.total);
     } catch (error) {
       console.error('Error loading more available catalog:', error);
     } finally {
+      isLoadingMoreAvailableRef.current = false;
       setIsLoadingMoreAvailableCatalog(false);
     }
-  };
+  }, [
+    isLoadingMoreAvailableCatalog,
+    availableCatalogPage,
+    availableCatalogTotalPages,
+    contentFilter,
+    stableSearchQuery,
+    genreFilter,
+    yearFrom,
+    yearTo,
+    minRating,
+  ]);
 
   const availableCatalogGridItems: GridMediaItem[] = useMemo(
     () =>
@@ -820,6 +855,26 @@ export function Home() {
                 </span>
               )}
             </h3>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setAvailableCatalogRefreshTick((prev) => prev + 1)}
+              disabled={isLoadingAvailableCatalog}
+              className={`gap-2 ${
+                hasPendingAvailableUpdates
+                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+              }`}
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isLoadingAvailableCatalog ? 'animate-spin' : ''}`}
+              />
+              {t('common.refresh')}
+              {hasPendingAvailableUpdates && (
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              )}
+            </Button>
           </div>
           <MediaGridSection
             items={availableCatalogGridItems}
