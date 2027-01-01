@@ -13,6 +13,7 @@ interface TorznabItemBlock {
   link?: string;
   guid?: string | { '#text'?: string };
   pubDate?: string;
+  category?: string | number | Array<string | number>;
   'torznab:attr'?: TorznabAttr | TorznabAttr[];
 }
 
@@ -203,6 +204,31 @@ function extractTorznabItemBlocks(xmlBody: TorznabRssXml | unknown): TorznabItem
   return Array.isArray(rawItemBlocks) ? rawItemBlocks : [rawItemBlocks];
 }
 
+function extractCategories(block: TorznabItemBlock): string[] | undefined {
+  const values = new Set<string>();
+  const addRaw = (raw: string | number | undefined) => {
+    if (raw === undefined || raw === null) return;
+    for (const part of String(raw).split(',')) {
+      const trimmed = part.trim();
+      if (trimmed) values.add(trimmed);
+    }
+  };
+
+  if (Array.isArray(block.category)) {
+    for (const cat of block.category) addRaw(cat);
+  } else {
+    addRaw(block.category);
+  }
+
+  for (const attr of normalizeTorznabAttrs(block)) {
+    if (attr?.name === 'category' || attr?.name === 'categories') {
+      addRaw(attr.value);
+    }
+  }
+
+  return values.size > 0 ? Array.from(values) : undefined;
+}
+
 function buildBaseIndexerResult(
   block: TorznabItemBlock,
   title: string,
@@ -234,11 +260,7 @@ function buildBaseIndexerResult(
         attributes.language !== undefined ? String(attributes.language) : undefined,
       ) ||
       undefined,
-    categories: attributes.categories
-      ? String(attributes.categories)
-          .split(',')
-          .map((s) => s.trim())
-      : undefined,
+    categories: extractCategories(block),
   };
 }
 

@@ -49,20 +49,33 @@ export async function checkTorznabConnection(settings: IndexerSettings) {
   return await runTorznabQuery(settings, { t: 'search' });
 }
 
+export interface TorznabSearchOptions {
+  type?: 'search' | 'movie' | 'tvsearch';
+  season?: string | number;
+  cat?: string;
+}
+
 export async function searchTorznab(
   settings: IndexerSettings,
   query?: string,
   tmdbId?: number,
   limit = 100,
   offset = 0,
+  options?: TorznabSearchOptions,
 ) {
-  let params: Record<string, string> = {
-    t: 'search',
+  const params: Record<string, string> = {
+    t: options?.type || 'search',
     limit: String(limit),
     offset: String(Math.max(0, Number(offset) || 0)),
   };
   if (tmdbId) params['tmdbid'] = String(tmdbId);
-  if (query) params['q'] = query;
+  if (query && query.trim()) params['q'] = query.trim();
+  if (options?.season !== undefined && options.season !== '') {
+    params['season'] = String(options.season);
+  }
+  if (options?.cat && options.cat.trim()) {
+    params['cat'] = options.cat.trim();
+  }
   return await runTorznabQuery(settings, params);
 }
 

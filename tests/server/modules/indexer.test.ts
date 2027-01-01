@@ -265,6 +265,174 @@ describe('indexer module', () => {
       expect(results[0].episodeNumber).toBe(3);
       expect(results[0].quality).toBe('1080p');
     });
+
+    it('should query by tmdbid without non-Latin original_title and fall back to localized title when empty', async () => {
+      vi.mocked(tmdbModule.proxyTmdb).mockResolvedValueOnce({
+        id: 940721,
+        title: 'Godzilla Minus One',
+        original_title: 'ゴジラ-1.0',
+      });
+
+      vi.mocked(torznabModule.searchTorznab)
+        .mockResolvedValueOnce({ rss: { channel: { item: [] } } })
+        .mockResolvedValueOnce({
+          rss: {
+            channel: {
+              item: [
+                {
+                  title: 'Godzilla.Minus.One.2023.1080p.MULTI.BluRay.x264',
+                  link: 'https://indexer.example.com/download/940721',
+                  guid: 'guid-940721',
+                  pubDate: '2024-05-01',
+                  'torznab:attr': [
+                    { name: 'tmdbid', value: '940721' },
+                    { name: 'seeders', value: '42' },
+                  ],
+                },
+              ],
+            },
+          },
+        });
+
+      const results = await searchMovieIndexer(userId, 940721, 100, 0);
+
+      expect(results).toHaveLength(1);
+      expect(results[0].title).toBe('Godzilla.Minus.One.2023.1080p.MULTI.BluRay.x264');
+      expect(torznabModule.searchTorznab).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ url: sampleSettings.url }),
+        undefined,
+        940721,
+        100,
+        0,
+        { type: 'movie', season: undefined, cat: '2000' },
+      );
+      expect(torznabModule.searchTorznab).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ url: sampleSettings.url }),
+        'Godzilla Minus One',
+        undefined,
+        100,
+        0,
+        { type: 'search', cat: '2000' },
+      );
+    });
+
+    it('should ignore unrelated RSS items when indexer ignores tmdbid and fall back to title search', async () => {
+      vi.mocked(tmdbModule.proxyTmdb).mockResolvedValueOnce({
+        id: 940721,
+        title: 'Godzilla Minus One',
+        original_title: 'ゴジラ-1.0',
+      });
+
+      vi.mocked(torznabModule.searchTorznab)
+        .mockResolvedValueOnce({
+          rss: {
+            channel: {
+              item: [
+                {
+                  title: 'Completely.Different.Movie.2025.1080p',
+                  link: 'https://indexer.example.com/download/999',
+                  guid: 'guid-999',
+                  'torznab:attr': [{ name: 'tmdbid', value: '12345' }],
+                },
+              ],
+            },
+          },
+        })
+        .mockResolvedValueOnce({
+          rss: {
+            channel: {
+              item: [
+                {
+                  title: 'Godzilla.Minus.One.2023.2160p.MULTI.WEB-DL',
+                  link: 'https://indexer.example.com/download/940721',
+                  guid: 'guid-940721-2',
+                },
+              ],
+            },
+          },
+        });
+
+      const results = await searchMovieIndexer(userId, 940721, 100, 0);
+
+      expect(results).toHaveLength(1);
+      expect(results[0].title).toBe('Godzilla.Minus.One.2023.2160p.MULTI.WEB-DL');
+      expect(torznabModule.searchTorznab).toHaveBeenCalledTimes(2);
+    });
+
+    it('should fall back to title search on recoverable Torznab 201/202 parameter error', async () => {
+      vi.mocked(tmdbModule.proxyTmdb).mockResolvedValueOnce({
+        id: 940721,
+        title: 'Godzilla Minus One',
+        original_title: 'ゴジラ-1.0',
+      });
+
+      vi.mocked(torznabModule.searchTorznab)
+        .mockRejectedValueOnce(new Error('Torznab error: 201 Incorrect parameter'))
+        .mockResolvedValueOnce({
+          rss: {
+            channel: {
+              item: [
+                {
+                  title: 'Godzilla.Minus.One.2023.1080p.VFQ.WEB-DL',
+                  link: 'https://indexer.example.com/download/940721',
+                  guid: 'guid-940721-3',
+                },
+              ],
+            },
+          },
+        });
+
+      const results = await searchMovieIndexer(userId, 940721, 100, 0);
+
+      expect(results).toHaveLength(1);
+      expect(results[0].title).toBe('Godzilla.Minus.One.2023.1080p.VFQ.WEB-DL');
+      expect(torznabModule.searchTorznab).toHaveBeenCalledTimes(2);
+    });
+
+    it('should filter out non-movie categories such as audio soundtracks (3000) when searching movies', async () => {
+      vi.mocked(tmdbModule.proxyTmdb).mockResolvedValueOnce({
+        id: 1003596,
+        title: 'Avengers: Doomsday',
+        original_title: 'Avengers: Doomsday',
+      });
+
+      vi.mocked(torznabModule.searchTorznab).mockResolvedValueOnce({
+        rss: {
+          channel: {
+            item: [
+              {
+                title: 'Avengers.Doomsday.Original.Soundtrack.FLAC',
+                link: 'https://indexer.example.com/download/ost',
+                guid: 'guid-ost',
+                'torznab:attr': [
+                  { name: 'tmdbid', value: '1003596' },
+                  { name: 'category', value: '3000' },
+                  { name: 'category', value: '3040' },
+                ],
+              },
+              {
+                title: 'Avengers.Doomsday.2026.1080p.MULTI.WEB-DL',
+                link: 'https://indexer.example.com/download/movie',
+                guid: 'guid-movie',
+                'torznab:attr': [
+                  { name: 'tmdbid', value: '1003596' },
+                  { name: 'category', value: '2000' },
+                  { name: 'category', value: '2040' },
+                ],
+              },
+            ],
+          },
+        },
+      });
+
+      const results = await searchMovieIndexer(userId, 1003596, 100, 0);
+
+      expect(results).toHaveLength(1);
+      expect(results[0].title).toBe('Avengers.Doomsday.2026.1080p.MULTI.WEB-DL');
+      expect(results[0].categories).toEqual(['2000', '2040']);
+    });
   });
 
   describe('Stored Results & Rejections', () => {

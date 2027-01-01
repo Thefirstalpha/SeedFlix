@@ -110,6 +110,129 @@ export async function configureIndexer(userId: number, settings: IndexerSettings
   updateUser(user);
 }
 
+function normalizeTitleTokens(value: string): string[] {
+  return value
+    .normalize('NFD')
+    .replaceAll(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9\p{L}\p{N}]+/u)
+    .filter((token) => token.length >= 2);
+}
+
+function isRecoverableTorznabSearchError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /Torznab error:\s*20[123]\b/i.test(message);
+}
+
+function filterTmdbSearchResults<T extends { title: string; tmdbId?: string | null }>(
+  results: T[],
+  tmdbId: number,
+  candidateTitles: string[],
+): T[] {
+  if (results.length === 0) return [];
+
+  const targetId = String(tmdbId);
+  const withTmdbId = results.filter((item) => Boolean(item.tmdbId));
+
+  if (withTmdbId.length > 0) {
+    const hasExactIdMatch = withTmdbId.some((item) => String(item.tmdbId) === targetId);
+    return hasExactIdMatch
+      ? results.filter((item) => !item.tmdbId || String(item.tmdbId) === targetId)
+      : [];
+  }
+
+  // No tmdbid attribute returned by indexer: guard against unfiltered RSS dumps
+  const titleTokens = new Set(candidateTitles.flatMap(normalizeTitleTokens));
+  if (titleTokens.size === 0) return results;
+
+  const hasRelevantTitle = results.some((item) =>
+    normalizeTitleTokens(item.title).some((token) => titleTokens.has(token)),
+  );
+  return hasRelevantTitle ? results : [];
+}
+
+function buildUniqueSearchTitles(primary?: string, fallback?: string): string[] {
+  const seen = new Set<string>();
+  const titles: string[] = [];
+  for (const raw of [primary, fallback]) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    titles.push(trimmed);
+  }
+  return titles;
+}
+
+function matchesTorznabMediaCategory(
+  categories: string[] | undefined,
+  torznabType: 'movie' | 'tvsearch',
+): boolean {
+  if (!Array.isArray(categories) || categories.length === 0) return true;
+  const standardIds = categories
+    .map((c) => Number(c))
+    .filter((n) => Number.isInteger(n) && n >= 1000 && n < 10000);
+  if (standardIds.length === 0) return true;
+
+  const expectedRangeStart = torznabType === 'movie' ? 2000 : 5000;
+  return standardIds.some((n) => n >= expectedRangeStart && n < expectedRangeStart + 1000);
+}
+
+async function searchTorznabWithFallback<
+  T extends { title: string; tmdbId?: string | null; categories?: string[] },
+>(params: {
+  settings: IndexerSettings;
+  torznabType: 'movie' | 'tvsearch';
+  tmdbId: number;
+  candidateTitles: string[];
+  limit: number;
+  offset: number;
+  season?: string | number;
+  parse: (xmlBody: unknown) => Promise<T[]>;
+}): Promise<T[]> {
+  const { settings, torznabType, tmdbId, candidateTitles, limit, offset, season, parse } = params;
+  const cat = torznabType === 'movie' ? '2000' : '5000';
+  const filterByCategory = (items: T[]) =>
+    items.filter((item) => matchesTorznabMediaCategory(item.categories, torznabType));
+
+  try {
+    const tmdbResponse = await searchTorznab(settings, undefined, tmdbId, limit, offset, {
+      type: torznabType,
+      season,
+      cat,
+    });
+    const tmdbResults = filterByCategory(
+      filterTmdbSearchResults(await parse(tmdbResponse), tmdbId, candidateTitles),
+    );
+    if (tmdbResults.length > 0) {
+      return tmdbResults;
+    }
+  } catch (error) {
+    if (!isRecoverableTorznabSearchError(error)) {
+      throw error;
+    }
+  }
+
+  const seasonSuffix = season !== undefined ? ` ${String(season).padStart(2, '0')}` : '';
+  for (const title of candidateTitles) {
+    const response = await searchTorznab(
+      settings,
+      `${title}${seasonSuffix}`,
+      undefined,
+      limit,
+      offset,
+      { type: 'search', cat },
+    );
+    const parsed = filterByCategory(await parse(response));
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  }
+
+  return [];
+}
+
 export async function searchMovieIndexer(
   userId: number,
   movieId: number,
@@ -126,9 +249,17 @@ export async function searchMovieIndexer(
   if (!movie?.id) {
     throw new ErrorCode('Movie not found in TMDB');
   }
-  const name = movie.original_title || movie.title;
-  const response = await searchTorznab(settings, name, movieId, limit, offset);
-  const results = await parseMovieIndexerResponse(response);
+
+  const candidateTitles = buildUniqueSearchTitles(movie.title, movie.original_title);
+  const results = await searchTorznabWithFallback({
+    settings,
+    torznabType: 'movie',
+    tmdbId: movieId,
+    candidateTitles,
+    limit,
+    offset,
+    parse: parseMovieIndexerResponse,
+  });
 
   const releaseYear = movie.release_date ? Number(String(movie.release_date).slice(0, 4)) : null;
   const genres = Array.isArray(movie.genres)
@@ -171,10 +302,18 @@ export async function searchSeriesIndexer(
   if (!series?.id) {
     throw new ErrorCode('Series not found in TMDB');
   }
-  let name = series.original_name || series.name;
-  if (season !== undefined) name = name.concat(` ${String(season).padStart(2, '0')}`);
-  const response = await searchTorznab(settings, name, seriesId, limit, offset);
-  const results = await parseSeriesIndexerResponse(response);
+
+  const candidateTitles = buildUniqueSearchTitles(series.name, series.original_name);
+  const results = await searchTorznabWithFallback({
+    settings,
+    torznabType: 'tvsearch',
+    tmdbId: seriesId,
+    candidateTitles,
+    limit,
+    offset,
+    season,
+    parse: parseSeriesIndexerResponse,
+  });
 
   if (season === undefined || !getAvailabilityEntry(settings.url, 'series', seriesId)) {
     const releaseYear = series.first_air_date
