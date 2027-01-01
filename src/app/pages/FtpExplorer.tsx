@@ -26,6 +26,17 @@ import {
     Square,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FtpDeleteModal } from '../components/ftp/FtpDeleteModal';
+import {
+    buildBreadcrumbs,
+    formatSize,
+    getCrumbClass,
+    getStorageBarColorClass,
+    getStorageTextColorClass,
+    joinPath,
+    lruSet,
+    sortItems,
+} from '../components/ftp/ftpExplorerUtils';
 import { Button } from '../components/ui/button';
 import { FtpMediaViewer } from '../components/FtpMediaViewer';
 import { useAuth } from '../context/AuthContext';
@@ -44,15 +55,6 @@ import {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function formatSize(bytes: number): string {
-    if (!bytes || bytes <= 0) return '—';
-    const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
-    let v = bytes;
-    let i = 0;
-    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-    return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`;
-}
-
 function getFileIcon(name: string, isDir: boolean) {
     if (isDir) return <Folder className="w-4 h-4 text-amber-400 flex-shrink-0" />;
     const ext = name.split('.').pop()?.toLowerCase() ?? '';
@@ -67,40 +69,6 @@ function getFileIcon(name: string, isDir: boolean) {
     if (['txt', 'md', 'log', 'json', 'xml', 'csv', 'nfo', 'srt', 'ass'].includes(ext))
         return <FileText className="w-4 h-4 text-cyan-400 flex-shrink-0" />;
     return <File className="w-4 h-4 text-white/50 flex-shrink-0" />;
-}
-
-function joinPath(base: string, name: string): string {
-    return base.endsWith('/') ? `${base}${name}` : `${base}/${name}`;
-}
-
-function buildBreadcrumbs(path: string): { label: string; path: string }[] {
-    const parts = path.replace(/^\//, '').split('/').filter(Boolean);
-    const crumbs = [{ label: '/', path: '/' }];
-    let current = '';
-    for (const part of parts) {
-        current += `/${part}`;
-        crumbs.push({ label: part, path: current });
-    }
-    return crumbs;
-}
-
-function sortItems(list: FtpFileInfo[]): FtpFileInfo[] {
-    return [...list].sort((a, b) => {
-        if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-        return a.name.localeCompare(b.name);
-    });
-}
-
-function getStorageBarColorClass(percent: number): string {
-    if (percent > 90) return 'bg-red-500';
-    if (percent > 70) return 'bg-amber-500';
-    return 'bg-cyan-500';
-}
-
-function getStorageTextColorClass(percent: number): string {
-    if (percent > 90) return 'text-red-400';
-    if (percent > 70) return 'text-amber-400';
-    return 'text-cyan-300';
 }
 
 // ─── Sélecteur de dossier destination ────────────────────────────────────────
@@ -165,8 +133,8 @@ function MoveDialog({
             const result = await listDirectory(p);
             setBrowseItems(sortItems(result).filter((i) => i.isDirectory));
             setBrowsePath(p);
-        } catch (e: any) {
-            setError(e.message);
+        } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : String(e));
         } finally {
             setBrowseLoading(false);
         }
@@ -181,8 +149,8 @@ function MoveDialog({
         try {
             await onMove(browsePath);
             onClose();
-        } catch (e: any) {
-            setError(e.message);
+        } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : String(e));
             setMoving(false);
         }
     };
@@ -300,80 +268,7 @@ function SortIcon({
         : <ChevronDown className="w-3 h-3 ml-0.5" />;
 }
 
-function getCrumbClass(isCurrent: boolean, isAboveRoot: boolean): string {
-    if (isCurrent) {
-        return 'text-white font-medium cursor-default';
-    }
-    if (isAboveRoot) {
-        return 'text-white/20 cursor-default';
-    }
-    return 'text-cyan-400 hover:text-cyan-200 hover:bg-white/5';
-}
-
-function FtpDeleteModal({
-    pendingDelete,
-    onCancel,
-    onConfirm,
-}: Readonly<{
-    pendingDelete: FtpFileInfo[];
-    onCancel: () => void;
-    onConfirm: (items: FtpFileInfo[]) => Promise<void>;
-}>) {
-    const isMultiple = pendingDelete.length > 1;
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-            <div className="w-full max-w-sm rounded-xl border border-red-500/30 bg-slate-900 shadow-2xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-white/10">
-                    <p className="text-base font-semibold text-white">
-                        Supprimer {pendingDelete.length} élément{isMultiple ? 's' : ''} ?
-                    </p>
-                    <p className="text-xs text-white/40 mt-1">Cette action est irréversible.</p>
-                </div>
-                <ul className="max-h-40 overflow-y-auto divide-y divide-white/5 px-5 py-2">
-                    {pendingDelete.slice(0, 8).map((item) => (
-                        <li key={item.name} className="flex items-center gap-2 py-1.5 text-sm text-white/70">
-                            {getFileIcon(item.name, item.isDirectory)}
-                            <span className="truncate">{item.name}</span>
-                        </li>
-                    ))}
-                    {pendingDelete.length > 8 && (
-                        <li className="py-1.5 text-xs text-white/30 italic">
-                            …et {pendingDelete.length - 8} autre{pendingDelete.length - 8 > 1 ? 's' : ''}
-                        </li>
-                    )}
-                </ul>
-                <div className="flex justify-end gap-2 px-5 py-3 border-t border-white/10 bg-white/5">
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={onCancel}
-                        className="text-white/50 hover:text-white h-8"
-                    >
-                        Annuler
-                    </Button>
-                    <Button
-                        size="sm"
-                        onClick={() => void onConfirm(pendingDelete)}
-                        className="bg-red-600 hover:bg-red-700 text-white h-8"
-                    >
-                        <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                        Supprimer{isMultiple ? ` (${pendingDelete.length})` : ''}
-                    </Button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
 // ─── Composant principal ──────────────────────────────────────────────────────
-
-const CACHE_MAX = 40;
-
-function lruSet(cache: Map<string, FtpFileInfo[]>, key: string, value: FtpFileInfo[]) {
-    if (cache.has(key)) cache.delete(key); // rafraîchir la position
-    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
-    cache.set(key, value);
-}
 
 export function FtpExplorer() {
     const { user } = useAuth();
@@ -494,8 +389,8 @@ export function FtpExplorer() {
             lruSet(dirCache.current, targetPath, sorted);
             setItems(sorted);
             prefetchNeighbours(targetPath, sorted);
-        } catch (e: any) {
-            if (!cached) setError(e.message || 'Erreur lors du chargement.');
+        } catch (e: unknown) {
+            if (!cached) setError(e instanceof Error ? e.message : 'Erreur lors du chargement.');
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -579,9 +474,9 @@ export function FtpExplorer() {
                 // Mettre à jour le cache avec la version courante
                 dirCache.current.set(path, applyDelete(dirCache.current.get(path) ?? []));
             }
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => sortItems([...prev, ...toDelete]));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         }
     };
 
@@ -613,9 +508,9 @@ export function FtpExplorer() {
         try {
             await renameItem(oldFull, newFull);
             dirCache.current.set(path, applyRename(dirCache.current.get(path) ?? []));
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => sortItems(prev.map(i => i.name === trimmed ? { ...i, name: oldName } : i)));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         } finally {
             setActionInProgress(null);
         }
@@ -640,9 +535,9 @@ export function FtpExplorer() {
                 setItems(prev => sortItems([...prev, ...toRestore]));
                 setError(`${result.failed.length} élément(s) n'ont pas pu être déplacés.`);
             }
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => sortItems([...prev, ...toMove]));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         }
     };
 
@@ -661,9 +556,9 @@ export function FtpExplorer() {
         try {
             await makeDirectory(fullPath);
             dirCache.current.set(path, sortItems([...(dirCache.current.get(path) ?? []), newEntry]));
-        } catch (e: any) {
+        } catch (e: unknown) {
             setItems(prev => prev.filter(i => i.name !== name));
-            setError(e.message);
+            setError(e instanceof Error ? e.message : String(e));
         } finally {
             setActionInProgress(null);
         }
@@ -680,8 +575,8 @@ export function FtpExplorer() {
             await uploadFile(remotePath, file, setUploadProgress);
             const newEntry: FtpFileInfo = { name: file.name, type: 1, size: file.size, rawModifiedAt: '', isDirectory: false, isFile: true, isSymbolicLink: false };
             setItems(prev => sortItems([...prev.filter(i => i.name !== file.name), newEntry]));
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : String(err));
         } finally {
             setUploadProgress(null);
             if (uploadInputRef.current) uploadInputRef.current.value = '';
@@ -734,6 +629,7 @@ export function FtpExplorer() {
             {pendingDelete && (
                 <FtpDeleteModal
                     pendingDelete={pendingDelete}
+                    getFileIcon={getFileIcon}
                     onCancel={() => setPendingDelete(null)}
                     onConfirm={handleDeleteBatch}
                 />

@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '../ui/button';
+import { useI18n } from '../../i18n/LanguageProvider';
 import { MediaCard, MediaCardData } from '../MediaCard';
 import { MediaListItem } from '../MediaListItem';
 import { MediaCardSkeleton } from '../MediaCardSkeleton';
@@ -27,12 +29,41 @@ export function MediaGridSection({
   items,
   viewMode,
   isLoading = false,
-  emptyMessage = 'Aucun résultat trouvé',
+  emptyMessage,
   showTypeBadge = false,
   hasMore = false,
   onLoadMore,
   isLoadingMore = false,
 }: Readonly<MediaGridSectionProps>) {
+  const { t } = useI18n();
+  const resolvedEmptyMessage = emptyMessage ?? t('common.noResultsFound');
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const onLoadMoreRef = useRef(onLoadMore);
+  onLoadMoreRef.current = onLoadMore;
+
+  useEffect(() => {
+    if (!hasMore || !onLoadMoreRef.current || isLoading || isLoadingMore) {
+      return;
+    }
+    const target = loadMoreRef.current;
+    if (!target || typeof window.IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMoreRef.current?.();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasMore, isLoading, isLoadingMore, items.length]);
   return (
     <section className="space-y-4">
       {title && <h3 className="text-2xl font-semibold text-white">{title}</h3>}
@@ -55,11 +86,12 @@ export function MediaGridSection({
         <>
           {viewMode === 'card' ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
-              {items.map((item) => (
+              {items.map((item, index) => (
                 <MediaCard
                   key={`${item.type}-${item.data.id}`}
                   item={item.data}
                   type={item.type}
+                  priority={index < 6}
                 />
               ))}
             </div>
@@ -77,7 +109,7 @@ export function MediaGridSection({
           )}
 
           {hasMore && onLoadMore && (
-            <div className="flex justify-center pt-6">
+            <div ref={loadMoreRef} className="flex justify-center pt-6">
               <Button
                 type="button"
                 variant="outline"
@@ -88,17 +120,17 @@ export function MediaGridSection({
                 {isLoadingMore ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Chargement...
+                    {t('common.loading')}
                   </>
                 ) : (
-                  'Charger plus de résultats'
+                  t('common.loadMoreResults')
                 )}
               </Button>
             </div>
           )}
         </>
       ) : (
-        <p className="text-white/60 py-6 text-center">{emptyMessage}</p>
+        <p className="text-white/60 py-6 text-center">{resolvedEmptyMessage}</p>
       )}
     </section>
   );

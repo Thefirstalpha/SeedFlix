@@ -13,6 +13,8 @@ services:
       DEBUG: ${DEBUG:-false}
       REQUEST_LOGS: ${REQUEST_LOGS:-true}
       COOKIE_SECRET: ${COOKIE_SECRET:-development-secret}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-}
     volumes:
       - ./data:/app/data
     restart: unless-stopped

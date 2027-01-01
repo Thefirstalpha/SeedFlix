@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from './AuthContext';
+import { useI18n } from '../i18n/LanguageProvider';
 import { UserStatusBar } from '../../../common/user';
 import { TorrentDownloadItem, TorrentStatsResponse } from '../../../common/torrent';
 import { getUserStatusBar } from '../services/authService';
@@ -20,6 +21,9 @@ const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
 export function RealtimeProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const { user, isAuthenticated, hasPendingSetup } = useAuth();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [statusBar, setStatusBar] = useState<UserStatusBar | null>(null);
   const [downloads, setDownloads] = useState<TorrentDownloadItem[]>([]);
   const [stats, setStats] = useState<TorrentStatsResponse | null>(null);
@@ -98,8 +102,15 @@ export function RealtimeProvider({ children }: Readonly<{ children: React.ReactN
             const latest = data.latestNotification;
             if (latest) {
               const safeMsg = getSafeNotificationMessage(latest.message, spoilerModeEnabled);
-              const toastTitle = delta > 1 ? `${delta} nouvelles notifications` : latest.title;
-              const toastDesc = delta > 1 ? `${safeMsg} (et ${delta - 1} autre${delta - 1 > 1 ? 's' : ''})` : safeMsg;
+              const toastTitle =
+                delta > 1 ? tRef.current('root.toasts.manyNew', { count: delta }) : latest.title;
+              const toastDesc =
+                delta > 1
+                  ? tRef.current('root.toasts.manyNewDesc', {
+                      message: safeMsg,
+                      count: delta - 1,
+                    })
+                  : safeMsg;
 
               if (latest.type === 'success') toast.success(toastTitle, { description: toastDesc });
               else if (latest.type === 'error') toast.error(toastTitle, { description: toastDesc });

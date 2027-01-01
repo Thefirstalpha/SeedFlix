@@ -1,5 +1,6 @@
-import { Router } from 'express';
+import { Request, Response, Router } from 'express';
 import { authentication } from '../modules/auth';
+import { getErrorMessage } from '../modules/errors';
 import { FtpSettings, StorageProtocol } from '../../common/settings';
 import {
   configureFtp,
@@ -166,8 +167,8 @@ router.post('/ftp/configure', async (req, res) => {
   let test: { ok: boolean; error?: string };
   try {
     test = await testFtpConnectionWithSettings(setting);
-  } catch (err: any) {
-    test = { ok: false, error: err.message };
+  } catch (err: unknown) {
+    test = { ok: false, error: getErrorMessage(err) };
   }
 
   if (!test.ok) {
@@ -206,54 +207,34 @@ router.get('/ftp/list', async (req, res) => {
         isSymbolicLink: item.isSymbolicLink,
       })),
     });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
 // ─── Gestion des fichiers ─────────────────────────────────────────────────────
 
-router.post('/ftp/mkdir', async (req, res) => {
-  const path = String(req.body?.path || '').trim();
-  if (!path) {
-    res.status(400).json({ error: 'path requis' });
-    return;
-  }
-  try {
-    await makeDirectory(req.user.id, path);
-    res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
+function handleFtpPathAction(
+  action: (userId: Parameters<typeof makeDirectory>[0], path: string) => Promise<void>,
+) {
+  return async (req: Request, res: Response) => {
+    const path = String(req.body?.path || '').trim();
+    if (!path) {
+      res.status(400).json({ error: 'path requis' });
+      return;
+    }
+    try {
+      await action(req.user.id, path);
+      res.json({ ok: true });
+    } catch (err: unknown) {
+      res.status(500).json({ ok: false, error: getErrorMessage(err) });
+    }
+  };
+}
 
-router.delete('/ftp/file', async (req, res) => {
-  const path = String(req.body?.path || '').trim();
-  if (!path) {
-    res.status(400).json({ error: 'path requis' });
-    return;
-  }
-  try {
-    await removeFile(req.user.id, path);
-    res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
-
-router.delete('/ftp/directory', async (req, res) => {
-  const path = String(req.body?.path || '').trim();
-  if (!path) {
-    res.status(400).json({ error: 'path requis' });
-    return;
-  }
-  try {
-    await removeDirectory(req.user.id, path);
-    res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
+router.post('/ftp/mkdir', handleFtpPathAction(makeDirectory));
+router.delete('/ftp/file', handleFtpPathAction(removeFile));
+router.delete('/ftp/directory', handleFtpPathAction(removeDirectory));
 
 // Suppression groupée (connexion unique réutilisée)
 router.post('/ftp/delete-batch', async (req, res) => {
@@ -265,8 +246,8 @@ router.post('/ftp/delete-batch', async (req, res) => {
   try {
     const result = await removeBatch(req.user.id, items);
     res.json({ ok: result.failed.length === 0, ...result });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -280,8 +261,8 @@ router.post('/ftp/rename', async (req, res) => {
   try {
     await rename(req.user.id, oldPath, newPath);
     res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -296,8 +277,8 @@ router.post('/ftp/move', async (req, res) => {
   try {
     const result = await moveBatch(req.user.id, paths, destinationDir);
     res.json({ ok: result.failed.length === 0, ...result });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -407,8 +388,8 @@ router.get('/ftp/stream', async (req, res) => {
 
     try {
       await downloadToStream(req.user.id, path, res, start, chunkSize);
-    } catch (err: any) {
-      if (!res.headersSent) res.status(500).json({ ok: false, error: err.message });
+    } catch (err: unknown) {
+      if (!res.headersSent) res.status(500).json({ ok: false, error: getErrorMessage(err) });
     }
   } else {
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(filename)}"`);
@@ -420,8 +401,8 @@ router.get('/ftp/stream', async (req, res) => {
 
     try {
       await downloadToStream(req.user.id, path, res, 0);
-    } catch (err: any) {
-      if (!res.headersSent) res.status(500).json({ ok: false, error: err.message });
+    } catch (err: unknown) {
+      if (!res.headersSent) res.status(500).json({ ok: false, error: getErrorMessage(err) });
     }
   }
 });
@@ -445,8 +426,8 @@ router.get('/ftp/transcode', async (req, res) => {
       startTime: isNaN(startTime) ? 0 : startTime,
       forceTranscode: force,
     });
-  } catch (err: any) {
-    if (!res.headersSent) res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    if (!res.headersSent) res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -494,8 +475,8 @@ router.get('/ftp/download', async (req, res) => {
   }
   try {
     await downloadToStream(req.user.id, path, res);
-  } catch (err: any) {
-    if (!res.headersSent) res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    if (!res.headersSent) res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -510,8 +491,8 @@ router.post('/ftp/upload', async (req, res) => {
   try {
     await uploadFromStream(req.user.id, req, path);
     res.json({ ok: true });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -521,8 +502,8 @@ router.get('/ftp/storage', async (req, res) => {
   try {
     const usage = await getStorageUsage(req.user.id);
     res.json({ ok: true, ...usage });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 
@@ -538,8 +519,8 @@ router.get('/ftp/info', async (req, res) => {
       getLastModified(req.user.id, path).catch(() => null),
     ]);
     res.json({ ok: true, size, lastModified: lastMod });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ ok: false, error: getErrorMessage(err) });
   }
 });
 

@@ -19,7 +19,7 @@ export function PersonFilmographyModal({
   personName,
   onClose,
 }: Readonly<PersonFilmographyModalProps>) {
-  const { language } = useI18n();
+  const { t, language } = useI18n();
   const [details, setDetails] = useState<TmdbPersonDetails | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -112,7 +112,7 @@ export function PersonFilmographyModal({
             variant="ghost"
             onClick={onClose}
             className="h-8 w-8 text-white/60 hover:text-white hover:bg-white/10 rounded-full"
-            aria-label="Fermer"
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </Button>
@@ -123,7 +123,7 @@ export function PersonFilmographyModal({
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16 text-white/60 gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
-              <span>Chargement des informations...</span>
+              <span>{t('common.loading')}</span>
             </div>
           ) : details ? (
             <>

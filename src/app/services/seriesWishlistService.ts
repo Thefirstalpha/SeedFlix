@@ -60,9 +60,11 @@ export async function getSeriesWishlist(): Promise<WishListItem[]> {
 
 export async function getSeriesWishlistStatus(seriesId: number): Promise<WishListItem | undefined> {
   try {
-    const data = await fetchJson<any>(`${BASE}/${seriesId}?type=series`);
-    if (data && typeof data === 'object' && 'exists' in data && typeof data.exists === 'boolean') {
-      return data.exists && 'content' in data ? (data.content as WishListItem) : undefined;
+    const data = await fetchJson<{ exists?: boolean; content?: WishListItem }>(
+      `${BASE}/${seriesId}?type=series`,
+    );
+    if (data && typeof data === 'object' && typeof data.exists === 'boolean') {
+      return data.exists ? data.content : undefined;
     }
   } catch {
     return undefined;

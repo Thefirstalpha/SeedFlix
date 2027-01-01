@@ -3,6 +3,7 @@
 
 import { NextFunction, Request, Response } from 'express';
 
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import { router as authRouter } from './routes/auth';
 import { router as wishlistRouter } from './routes/wishlist';
@@ -24,6 +25,7 @@ import { config } from './config';
 import { ErrorCode } from './modules/errors';
 
 import { Logger } from './logger';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -48,21 +50,65 @@ app.set('trust proxy', 1);
 
 app.use((_req, res, next) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
   next();
 });
 
-app.use(express.static(clientDistDir));
+app.use(
+  compression({
+    filter: (req, res) => {
+      if (req.path === '/api/events' || req.headers.accept === 'text/event-stream') {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  }),
+);
+
+app.use(
+  '/assets',
+  express.static(path.join(clientDistDir, 'assets'), {
+    maxAge: '1y',
+    immutable: true,
+  }),
+);
+
+app.use(
+  express.static(clientDistDir, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  }),
+);
 app.use((req, res, next) => {
   if (req.path.startsWith('/api')) {
     next();
     return;
   }
 
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(clientDistDir, 'index.html'));
 });
 
+function resolveCookieSecret(): string {
+  const configured = process.env.COOKIE_SECRET?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[Security] COOKIE_SECRET is not set; using an ephemeral random secret. Set COOKIE_SECRET in your environment for persistent signed cookies across restarts.',
+    );
+  }
+  return randomBytes(32).toString('hex');
+}
+
 app.use(express.json());
-app.use(cookieParser(process.env.COOKIE_SECRET || 'development-secret'));
+app.use(cookieParser(resolveCookieSecret()));
 
 app.use(Logger.express());
 

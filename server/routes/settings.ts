@@ -12,6 +12,7 @@ import {
 } from '../modules/notification';
 import { clampPullAutoInterval, readGlobalConfig, updateGlobalConfig } from '../modules/setting';
 import { getIndexerProcessStatus, updateIndexerProcess } from '../modules/indexer';
+import { detectWebAuthnFromRequest, validateWebAuthnConfigInput } from '../modules/passkey';
 
 const router = Router();
 router.use(authentication);
@@ -110,6 +111,35 @@ router.delete('/settings/web-push/:id', (req, res) => {
     return;
   }
   res.json({ ok: true });
+});
+
+router.get('/settings/webauthn', withAdmin, (req, res) => {
+  const globalConfig = readGlobalConfig();
+  const detected = detectWebAuthnFromRequest(req);
+  res.status(200).json({
+    rpId: globalConfig.webauthnRpId || '',
+    origin: globalConfig.webauthnOrigin || '',
+    envRpId: process.env.WEBAUTHN_RP_ID?.trim() || '',
+    envOrigin: process.env.WEBAUTHN_ORIGIN?.trim() || '',
+    detectedRpId: detected.rpId,
+    detectedOrigin: detected.origin,
+  });
+});
+
+router.post('/settings/webauthn', withAdmin, (req, res) => {
+  try {
+    const validated = validateWebAuthnConfigInput(req.body?.rpId, req.body?.origin);
+    updateGlobalConfig(validated);
+    res.status(200).json({
+      ok: true,
+      rpId: validated.webauthnRpId || '',
+      origin: validated.webauthnOrigin || '',
+    });
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : 'Invalid WebAuthn configuration',
+    });
+  }
 });
 
 export { router };

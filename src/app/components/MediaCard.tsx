@@ -1,14 +1,12 @@
-import React, { useEffect, useState } from 'react';
 import { Calendar, Eye, Heart, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
 import type { IndexerAvailabilitySummary } from '../../../common/indexer';
+import { useWishlistToggle } from '../hooks/useWishlistToggle';
 import { useI18n } from '../i18n/LanguageProvider';
 import { AvailabilityPosterBadge } from './AvailabilityBadge';
 import { MediaPoster } from './MediaPoster';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
-import { toast } from 'sonner';
-import { checkMediaInWishlist, toggleWishlistMedia } from '../services/wishlistService';
 
 export interface MediaCardData {
   id: number;
@@ -24,10 +22,11 @@ export interface MediaCardData {
 interface MediaCardProps {
   item: MediaCardData;
   type: 'movie' | 'series';
+  priority?: boolean;
 }
 
-export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
-  const { language } = useI18n();
+export function MediaCard({ item, type, priority = false }: Readonly<MediaCardProps>) {
+  const { t, language } = useI18n();
   const isSeries = type === 'series';
   const link = isSeries ? `/series/${item.id}` : `/movie/${item.id}`;
   const gradientClass = isSeries
@@ -37,41 +36,11 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
     ? 'bg-cyan-600/20 text-cyan-200 border-cyan-500/30'
     : 'bg-purple-600/20 text-purple-300 border-purple-500/30';
 
-  const [inWishlist, setInWishlist] = useState<boolean>(false);
-  const [isWishlistLoading, setIsWishlistLoading] = useState<boolean>(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    checkMediaInWishlist(item.id, type).then((exists) => {
-      if (isMounted) setInWishlist(exists);
-    }).catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
-  }, [item.id, type]);
-
-  const handleWishlistToggle = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (isWishlistLoading) return;
-    setIsWishlistLoading(true);
-
-    try {
-      const nextState = await toggleWishlistMedia(item.id, type, inWishlist);
-      setInWishlist(nextState);
-      if (nextState) {
-        toast.success(`"${item.title}" ajouté à la wishlist`);
-      } else {
-        toast.info(`"${item.title}" retiré de la wishlist`);
-      }
-    } catch {
-      toast.error('Erreur lors de la modification de la wishlist');
-    } finally {
-      setIsWishlistLoading(false);
-    }
-  };
+  const { inWishlist, isWishlistLoading, handleWishlistToggle } = useWishlistToggle(
+    item.id,
+    type,
+    item.title,
+  );
 
   return (
     <Link to={link}>
@@ -81,13 +50,14 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
             src={item.poster}
             title={item.title}
             type={type}
+            priority={priority}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
           />
 
           {item.isWatched && (
             <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[11px] font-medium backdrop-blur-md shadow-md z-10">
               <Eye className="w-3 h-3" />
-              Vu
+              {t('common.watched')}
             </span>
           )}
 
@@ -99,13 +69,13 @@ export function MediaCard({ item, type }: Readonly<MediaCardProps>) {
           <button
             type="button"
             onClick={handleWishlistToggle}
-            aria-label={inWishlist ? 'Retirer de la wishlist' : 'Ajouter à la wishlist'}
-            title={inWishlist ? 'Retirer de la wishlist' : 'Ajouter à la wishlist'}
+            aria-label={inWishlist ? t('common.wishlistRemove') : t('common.wishlistAdd')}
+            title={inWishlist ? t('common.wishlistRemove') : t('common.wishlistAdd')}
             disabled={isWishlistLoading}
             className={`absolute top-2.5 right-2.5 p-2 rounded-full backdrop-blur-md transition-all duration-200 z-10 ${
               inWishlist
                 ? 'bg-black/60 text-pink-500 opacity-100 shadow-lg scale-105'
-                : 'bg-black/40 text-white/70 hover:text-white hover:bg-black/70 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                : 'bg-black/40 text-white/70 hover:text-white hover:bg-black/70 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
             }`}
           >
             <Heart

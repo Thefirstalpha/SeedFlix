@@ -423,6 +423,15 @@ describe('Route: /api/auth', () => {
         .set('Cookie', cookie);
       expect(badDelete.status).toBe(404);
     });
+
+    it('should rate limit passkey login endpoints after repeated requests', async () => {
+      for (let i = 0; i < 30; i += 1) {
+        const res = await request(app).post('/api/auth/passkeys/login/options');
+        expect(res.status).toBe(200);
+      }
+      const blocked = await request(app).post('/api/auth/passkeys/login/options');
+      expect(blocked.status).toBe(429);
+    });
   });
 });
 

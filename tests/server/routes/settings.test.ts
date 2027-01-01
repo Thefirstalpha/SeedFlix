@@ -149,5 +149,30 @@ describe('Route: /api/settings', () => {
       expect(res.body.subscription).toBeDefined();
     });
   });
+
+  describe('WebAuthn Configuration (Admin)', () => {
+    it('should allow admin to read and update WebAuthn RP ID and origin and reject invalid values', async () => {
+      const adminCookie = createSessionCookie(1);
+
+      const getRes = await request(app).get('/api/settings/webauthn').set('Cookie', adminCookie);
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.detectedRpId).toBeTruthy();
+      expect(getRes.body.detectedOrigin).toBeTruthy();
+
+      const updateRes = await request(app)
+        .post('/api/settings/webauthn')
+        .set('Cookie', adminCookie)
+        .send({ rpId: 'seedflix.example.com', origin: 'https://seedflix.example.com' });
+      expect(updateRes.status).toBe(200);
+      expect(updateRes.body.rpId).toBe('seedflix.example.com');
+      expect(updateRes.body.origin).toBe('https://seedflix.example.com');
+
+      const badRes = await request(app)
+        .post('/api/settings/webauthn')
+        .set('Cookie', adminCookie)
+        .send({ rpId: 'https://invalid', origin: '' });
+      expect(badRes.status).toBe(400);
+    });
+  });
 });
 

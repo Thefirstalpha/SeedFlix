@@ -15,6 +15,34 @@ export default defineConfig({
       // Alias @ to the src directory
       '@': path.resolve(import.meta.dirname, './src'),
     },
+    dedupe: ['react', 'react-dom', 'react-router'],
+  },
+
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'react-router',
+      'lucide-react',
+      'sonner',
+      'clsx',
+      'tailwind-merge',
+      'class-variance-authority',
+      '@radix-ui/react-alert-dialog',
+      '@radix-ui/react-checkbox',
+      '@radix-ui/react-dialog',
+      '@radix-ui/react-label',
+      '@radix-ui/react-progress',
+      '@radix-ui/react-scroll-area',
+      '@radix-ui/react-slot',
+      '@radix-ui/react-switch',
+      '@radix-ui/react-tabs',
+      '@radix-ui/react-toggle',
+      '@radix-ui/react-toggle-group',
+    ],
   },
 
   server: {
@@ -33,12 +61,22 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            return 'vendor';
+          if (!id.includes('node_modules')) {
+            return;
           }
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router/')) {
+            return 'react-vendor';
+          }
+          if (id.includes('/@radix-ui/')) {
+            return 'radix-vendor';
+          }
+          if (id.includes('/lucide-react/')) {
+            return 'lucide-vendor';
+          }
+          return 'vendor';
         },
       },
     },
-    chunkSizeWarningLimit: 1024, // 1 Mo
+    chunkSizeWarningLimit: 600,
   },
 })

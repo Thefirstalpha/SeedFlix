@@ -6,7 +6,7 @@ import { getTurtleMode, setTurtleMode, TurtleModeStats } from '../../services/to
 import { useI18n } from '../../i18n/LanguageProvider';
 
 export function TurtleModeButton() {
-  const { language } = useI18n();
+  const { t, language } = useI18n();
   const [stats, setStats] = useState<TurtleModeStats | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
@@ -45,7 +45,7 @@ export function TurtleModeButton() {
         );
       }
     } catch {
-      toast.error('Erreur lors du changement du Mode Tortue');
+      toast.error(t('downloads.turtleToggleError'));
     } finally {
       setIsToggling(false);
     }

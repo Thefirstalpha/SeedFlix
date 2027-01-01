@@ -5,6 +5,7 @@ import {
   authentication,
   createSession,
   getSessionCookieOptions,
+  hashSessionToken,
   listUserSessions,
   resetPassword,
   revokeOtherUserSessions,
@@ -30,12 +31,27 @@ const router = Router();
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
+const PASSKEY_RATE_WINDOW_MS = 15 * 60 * 1000;
+const PASSKEY_MAX_REQUESTS = 30;
 const CHALLENGE_COOKIE_NAME = 'webauthn_challenge';
 const CHALLENGE_COOKIE_MAX_AGE_MS = 5 * 60 * 1000;
 const failedLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+const passkeyRateAttempts = new Map<string, { count: number; resetAt: number }>();
 
 export function resetLoginRateLimit(): void {
   failedLoginAttempts.clear();
+  passkeyRateAttempts.clear();
+}
+
+function checkAndRecordPasskeyRateLimit(req: Request, now = Date.now()): boolean {
+  const key = req.ip || 'unknown';
+  const entry = passkeyRateAttempts.get(key);
+  if (!entry || now >= entry.resetAt) {
+    passkeyRateAttempts.set(key, { count: 1, resetAt: now + PASSKEY_RATE_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > PASSKEY_MAX_REQUESTS;
 }
 
 function getLoginAttemptKey(req: Request, username: string): string {
@@ -139,8 +155,10 @@ router.post('/auth/accept-legal', authentication, (req, res) => {
 
 router.post('/auth/logout', authentication, (req, res) => {
   const sessionToken = req.cookies['session'];
-  if (sessionToken) {
-    db.prepare('DELETE FROM auth_sessions WHERE token = ? AND user_id = ?').run(
+  if (sessionToken && typeof sessionToken === 'string') {
+    const tokenHash = hashSessionToken(sessionToken);
+    db.prepare('DELETE FROM auth_sessions WHERE token IN (?, ?) AND user_id = ?').run(
+      tokenHash,
       sessionToken,
       req.user.id,
     );
@@ -269,6 +287,10 @@ router.delete('/auth/passkeys/:id', authentication, (req, res) => {
 });
 
 router.post('/auth/passkeys/login/options', async (req, res, next) => {
+  if (checkAndRecordPasskeyRateLimit(req)) {
+    res.status(429).json({ error: 'Trop de tentatives de connexion. Réessayez plus tard.' });
+    return;
+  }
   try {
     const { challengeId, options } = await startPasskeyAuthentication(req);
     res.cookie(
@@ -283,6 +305,10 @@ router.post('/auth/passkeys/login/options', async (req, res, next) => {
 });
 
 router.post('/auth/passkeys/login/verify', async (req, res) => {
+  if (checkAndRecordPasskeyRateLimit(req)) {
+    res.status(429).json({ error: 'Trop de tentatives de connexion. Réessayez plus tard.' });
+    return;
+  }
   const challengeId =
     typeof req.cookies[CHALLENGE_COOKIE_NAME] === 'string'
       ? req.cookies[CHALLENGE_COOKIE_NAME]

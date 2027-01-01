@@ -29,7 +29,7 @@ export function TorrentFilesModal({
   torrentName,
   onClose,
 }: Readonly<TorrentFilesModalProps>) {
-  const { language } = useI18n();
+  const { t, language } = useI18n();
   const [files, setFiles] = useState<TorrentFileDetail[]>([]);
   const [selectedMap, setSelectedMap] = useState<Record<number, boolean>>({});
   const [isLoading, setIsLoading] = useState(false);
@@ -112,14 +112,10 @@ export function TorrentFilesModal({
 
     try {
       await setTorrentFilesWanted(torrentId, wanted, unwanted);
-      toast.success(
-        language === 'fr'
-          ? 'Sélection des fichiers enregistrée'
-          : 'File selection saved',
-      );
+      toast.success(t('downloads.filesSaved'));
       onClose();
     } catch {
-      toast.error('Erreur lors de la mise à jour des fichiers');
+      toast.error(t('downloads.filesUpdateError'));
     } finally {
       setIsSaving(false);
     }
@@ -211,7 +207,7 @@ export function TorrentFilesModal({
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16 text-white/60 gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
-              <span>Chargement de la liste des fichiers...</span>
+              <span>{t('downloads.filesLoading')}</span>
             </div>
           ) : files.length > 0 ? (
             files.map((file) => {

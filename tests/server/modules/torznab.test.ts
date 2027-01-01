@@ -57,6 +57,34 @@ describe('torznab module', () => {
     expect(result.rss.channel.item[0].title).toBe('Test.Movie.2024.1080p.WEB-DL');
   });
 
+  it('should support movie and tvsearch Torznab types with tmdbid and season', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => validXml,
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await searchTorznab(sampleSettings, undefined, 940721, 50, 0, { type: 'movie', cat: '2000' });
+    const movieUrl = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(movieUrl.searchParams.get('t')).toBe('movie');
+    expect(movieUrl.searchParams.get('tmdbid')).toBe('940721');
+    expect(movieUrl.searchParams.get('cat')).toBe('2000');
+    expect(movieUrl.searchParams.has('q')).toBe(false);
+
+    await searchTorznab(sampleSettings, undefined, 1399, 50, 0, {
+      type: 'tvsearch',
+      season: 2,
+      cat: '5000',
+    });
+    const tvUrl = new URL(String(fetchSpy.mock.calls[1][0]));
+    expect(tvUrl.searchParams.get('t')).toBe('tvsearch');
+    expect(tvUrl.searchParams.get('tmdbid')).toBe('1399');
+    expect(tvUrl.searchParams.get('season')).toBe('2');
+    expect(tvUrl.searchParams.get('cat')).toBe('5000');
+    expect(tvUrl.searchParams.has('q')).toBe(false);
+  });
+
   it('should check Torznab connection using caps query', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,

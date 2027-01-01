@@ -11,8 +11,10 @@ import {
 } from '@simplewebauthn/server';
 import type { User } from '../../common/user';
 import { db } from './db';
+import { readGlobalConfig } from './setting';
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+export const MAX_PENDING_CHALLENGES = 1000;
 const ZERO_AAGUID = '00000000-0000-0000-0000-000000000000';
 
 // Well-known passkey provider AAGUIDs for UX hinting only (never for security decisions)
@@ -93,6 +95,20 @@ export function clearPasskeyChallenges(): void {
   pendingChallenges.clear();
 }
 
+export function getPendingChallengeCount(): number {
+  return pendingChallenges.size;
+}
+
+function storePendingChallenge(challengeId: string, entry: PendingChallenge): void {
+  pruneExpiredChallenges();
+  while (pendingChallenges.size >= MAX_PENDING_CHALLENGES) {
+    const oldestKey = pendingChallenges.keys().next().value;
+    if (!oldestKey) break;
+    pendingChallenges.delete(oldestKey);
+  }
+  pendingChallenges.set(challengeId, entry);
+}
+
 export function getPasskeyUserId(userId: number): string {
   return Buffer.from(`seedflix-user-${userId}`, 'utf8').toString('base64url');
 }
@@ -117,27 +133,82 @@ function getHeaderFirstValue(value: unknown): string {
   return typeof value === 'string' ? value.split(',')[0].trim() : '';
 }
 
-function resolveExpectedOrigin(
-  req: Request,
-  parsedOrigin: URL | null,
-  hostHeader: string,
-  rpId: string,
-): string | string[] {
-  const configuredOrigins = process.env.WEBAUTHN_ORIGIN?.trim()
-    ?.split(',')
+function parseOriginList(raw: string | null | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return raw
+    .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+}
 
-  if (configuredOrigins && configuredOrigins.length > 0) {
-    return configuredOrigins.length === 1 ? configuredOrigins[0] : configuredOrigins;
+export function validateWebAuthnConfigInput(
+  rpIdInput: unknown,
+  originInput: unknown,
+): { webauthnRpId: string | null; webauthnOrigin: string | null } {
+  const rpId = typeof rpIdInput === 'string' ? rpIdInput.trim().toLowerCase() : '';
+  if (
+    rpId &&
+    !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/.test(rpId)
+  ) {
+    throw new Error('RP ID invalide (nom de domaine uniquement, sans protocole ni port).');
   }
-  if (parsedOrigin) {
-    return parsedOrigin.origin;
+
+  const originRaw = typeof originInput === 'string' ? originInput.trim() : '';
+  const origins = parseOriginList(originRaw);
+  const normalizedOrigins: string[] = [];
+  for (const item of origins) {
+    let parsed: URL;
+    try {
+      parsed = new URL(item);
+    } catch {
+      throw new Error(`Origine WebAuthn invalide : ${item}`);
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error(`Protocole non supporté pour l'origine : ${item}`);
+    }
+    normalizedOrigins.push(parsed.origin);
+  }
+
+  return {
+    webauthnRpId: rpId || null,
+    webauthnOrigin: normalizedOrigins.length > 0 ? normalizedOrigins.join(', ') : null,
+  };
+}
+
+export function detectWebAuthnFromRequest(req: Request): {
+  rpId: string;
+  origin: string;
+} {
+  const parsedOrigin = parseOriginHeader(req.headers.origin);
+  const forwardedHost = getHeaderFirstValue(req.headers['x-forwarded-host']);
+  const hostHeader =
+    forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host : '');
+  const hostnameFromHost = hostHeader
+    .replace(/:\d+$/, '')
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase();
+
+  // Only trust client Origin header if its hostname matches the server's actual Host (or when Host is absent in unit tests)
+  const originMatchesHost = Boolean(
+    parsedOrigin && (!hostnameFromHost || parsedOrigin.hostname.toLowerCase() === hostnameFromHost),
+  );
+
+  const rpId =
+    (originMatchesHost ? parsedOrigin?.hostname : '') ||
+    hostnameFromHost ||
+    req.hostname ||
+    'localhost';
+
+  if (originMatchesHost && parsedOrigin) {
+    return { rpId, origin: parsedOrigin.origin };
   }
 
   const forwardedProto = getHeaderFirstValue(req.headers['x-forwarded-proto']);
   const proto = forwardedProto || (req.secure ? 'https' : 'http');
-  return `${proto}://${hostHeader || rpId}`;
+  return {
+    rpId,
+    origin: `${proto}://${hostHeader || rpId}`,
+  };
 }
 
 export function resolveWebAuthnContext(req: Request): {
@@ -145,16 +216,20 @@ export function resolveWebAuthnContext(req: Request): {
   rpName: string;
   expectedOrigin: string | string[];
 } {
-  const configuredRpId = process.env.WEBAUTHN_RP_ID?.trim();
-  const parsedOrigin = parseOriginHeader(req.headers.origin);
-  const forwardedHost = getHeaderFirstValue(req.headers['x-forwarded-host']);
-  const hostHeader =
-    forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host : '');
-  const hostnameFromHost = hostHeader.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const globalConfig = readGlobalConfig();
+  const detected = detectWebAuthnFromRequest(req);
 
-  const rpId =
-    configuredRpId || parsedOrigin?.hostname || hostnameFromHost || req.hostname || 'localhost';
-  const expectedOrigin = resolveExpectedOrigin(req, parsedOrigin, hostHeader, rpId);
+  const rpId = globalConfig.webauthnRpId || process.env.WEBAUTHN_RP_ID?.trim() || detected.rpId;
+  const configuredOrigins = parseOriginList(
+    globalConfig.webauthnOrigin || process.env.WEBAUTHN_ORIGIN,
+  );
+
+  let expectedOrigin: string | string[] = detected.origin;
+  if (configuredOrigins.length === 1) {
+    expectedOrigin = configuredOrigins[0];
+  } else if (configuredOrigins.length > 1) {
+    expectedOrigin = configuredOrigins;
+  }
 
   return {
     rpId,
@@ -260,7 +335,7 @@ export async function startPasskeyRegistration(req: Request, user: User) {
   });
 
   const challengeId = randomBytes(16).toString('hex');
-  pendingChallenges.set(challengeId, {
+  storePendingChallenge(challengeId, {
     challenge: options.challenge,
     rpId,
     expectedOrigin,
@@ -357,7 +432,7 @@ export async function startPasskeyAuthentication(req: Request) {
   });
 
   const challengeId = randomBytes(16).toString('hex');
-  pendingChallenges.set(challengeId, {
+  storePendingChallenge(challengeId, {
     challenge: options.challenge,
     rpId,
     expectedOrigin,

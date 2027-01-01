@@ -1,4 +1,4 @@
-import { I18nMessages } from "../LanguageProvider";
+import type { I18nMessages } from '../LanguageProvider';
 
 const en: I18nMessages = {
   common: {
@@ -13,6 +13,19 @@ const en: I18nMessages = {
     delete: 'Delete',
     loading: 'Loading...',
     refresh: 'Refresh',
+    watched: 'Watched',
+    loadMoreResults: 'Load more results',
+    noResultsFound: 'No results found',
+    wishlistAdd: 'Add to wishlist',
+    wishlistRemove: 'Remove from wishlist',
+    wishlistAdded: '"{{title}}" added to wishlist',
+    wishlistRemoved: '"{{title}}" removed from wishlist',
+    wishlistUpdateError: 'Failed to update wishlist',
+    noPoster: 'No poster',
+    errorTitle: 'Something went wrong',
+    errorDescription: 'This page encountered an unexpected error.',
+    retry: 'Try again',
+    backHome: 'Back to home',
   },
   auth: {
     adminRequired: 'Only the administrator can perform this action',
@@ -31,16 +44,19 @@ const en: I18nMessages = {
   },
   root: {
     downloads: 'Downloads',
+    files: 'My files',
     wishlist: 'My list',
     notifications: 'Notifications',
     settings: 'Settings',
     logout: 'Log out',
     openMenu: 'Open menu',
+    reconnecting: 'Reconnecting live updates...',
     copyright: '© {{year}} {{appName}}',
     footer: 'Getting a movie should never take longer than its runtime.',
     toasts: {
       oneNew: 'New notification',
       manyNew: '{{count}} new notifications',
+      manyNewDesc: '{{message}} (and {{count}} more)',
       updatesAvailable: 'An update is available in the Notifications tab.',
     },
   },
@@ -222,6 +238,12 @@ const en: I18nMessages = {
     removeWithData: 'Delete + files',
     dontTrack: "Don't track",
     loadFailed: 'Failed to load downloads',
+    priorityUpdated: 'Download priority updated',
+    priorityUpdateError: 'Failed to update download priority',
+    filesLoading: 'Loading file list...',
+    filesSaved: 'File selection saved',
+    filesUpdateError: 'Failed to update files',
+    turtleToggleError: 'Failed to toggle Turtle Mode',
     confirmDeleteWithData: {
       title: 'Delete the torrent and its files?',
       description: 'The torrent will be removed from the client and the downloaded files will be permanently deleted from disk. This action cannot be undone.',
@@ -713,6 +735,18 @@ const en: I18nMessages = {
       revokedSuccess: 'Session revoked.',
       revokedOthersSuccess: 'Other sessions signed out.',
       failed: 'Unable to manage sessions.',
+    },
+    webauthn: {
+      title: 'Passkeys / WebAuthn (domain & origin)',
+      description:
+        'By default, the RP ID and origin are auto-detected from the server host. You can override them here if you run behind a custom reverse proxy or share passkeys across subdomains.',
+      rpIdLabel: 'RP ID (domain without protocol or port)',
+      originLabel: 'Allowed origin(s) (comma-separated)',
+      detected: 'Default detected value',
+      autoHint: 'Leave empty to use auto-detection (or WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN environment variables).',
+      save: 'Save',
+      saved: 'Passkeys / WebAuthn configuration saved.',
+      failed: 'Unable to update WebAuthn configuration.',
     },
     api: {
       common: {

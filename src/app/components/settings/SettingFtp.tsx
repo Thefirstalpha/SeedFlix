@@ -144,8 +144,8 @@ export function SettingFtp({ setup, onComplete }: Readonly<{ setup?: boolean; on
             }
             await refresh();
             onComplete?.();
-        } catch (e: any) {
-            setFtpError(e.message || t('settings.storage.saveError'));
+        } catch (e: unknown) {
+            setFtpError(e instanceof Error ? e.message : t('settings.storage.saveError'));
         } finally {
             setIsSaving(false);
         }

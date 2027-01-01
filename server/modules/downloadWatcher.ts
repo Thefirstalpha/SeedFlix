@@ -6,7 +6,7 @@
  */
 import { db } from './db';
 import { addNotification } from './notification';
-import { emitDownloads, emitStatusBar } from './events';
+import { emitDownloads, emitStatusBar, getClientCount } from './events';
 import {
   getDownloadsTransmission,
   getManagedTorrents,
@@ -70,8 +70,17 @@ async function pollUser(userId: number): Promise<void> {
     }
   }
 
-  void emitDownloads(userId, torrents);
-  void emitStatusBar(userId);
+  if (getClientCount(userId) > 0) {
+    const managedTorrents = torrents.filter((torrent) =>
+      managedByHash.has(
+        String(torrent.hashString || '')
+          .trim()
+          .toLowerCase(),
+      ),
+    );
+    void emitDownloads(userId, torrents);
+    void emitStatusBar(userId, managedTorrents);
+  }
 }
 
 async function poll(): Promise<void> {

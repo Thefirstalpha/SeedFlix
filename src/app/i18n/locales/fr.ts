@@ -1,6 +1,4 @@
-import { I18nMessages } from "../LanguageProvider";
-
-const fr : I18nMessages = {
+const fr = {
   common: {
     appName: 'SeedFlix',
     save: 'Enregistrer',
@@ -13,6 +11,19 @@ const fr : I18nMessages = {
     delete: 'Supprimer',
     loading: 'Chargement...',
     refresh: 'Actualiser',
+    watched: 'Vu',
+    loadMoreResults: 'Charger plus de résultats',
+    noResultsFound: 'Aucun résultat trouvé',
+    wishlistAdd: 'Ajouter à la wishlist',
+    wishlistRemove: 'Retirer de la wishlist',
+    wishlistAdded: '"{{title}}" ajouté à la wishlist',
+    wishlistRemoved: '"{{title}}" retiré de la wishlist',
+    wishlistUpdateError: 'Erreur lors de la modification de la wishlist',
+    noPoster: 'Affiche indisponible',
+    errorTitle: 'Une erreur est survenue',
+    errorDescription: 'Cette page a rencontré une erreur inattendue.',
+    retry: 'Réessayer',
+    backHome: "Retour à l'accueil",
   },
   auth: {
     adminRequired: "Seul l'administrateur peut effectuer cette action",
@@ -31,16 +42,19 @@ const fr : I18nMessages = {
   },
   root: {
     downloads: 'Téléchargements',
+    files: 'Mes fichiers',
     wishlist: 'Ma liste',
     notifications: 'Notifications',
     settings: 'Paramètres',
     logout: 'Déconnexion',
     openMenu: 'Ouvrir le menu',
+    reconnecting: 'Reconnexion temps réel...',
     copyright: '© {{year}} {{appName}}',
     footer: 'Obtenir un film ne devrait jamais dépasser sa durée.',
     toasts: {
       oneNew: 'Nouvelle notification',
       manyNew: '{{count}} nouvelles notifications',
+      manyNewDesc: '{{message}} (et {{count}} autre(s))',
       updatesAvailable: "Une mise à jour est disponible dans l'onglet Notifications.",
     },
   },
@@ -223,6 +237,12 @@ const fr : I18nMessages = {
     removeWithData: 'Supprimer + fichiers',
     dontTrack: 'Ne plus suivre',
     loadFailed: 'Impossible de charger les téléchargements',
+    priorityUpdated: 'Priorité de téléchargement modifiée',
+    priorityUpdateError: 'Erreur lors du changement de priorité',
+    filesLoading: 'Chargement de la liste des fichiers...',
+    filesSaved: 'Sélection des fichiers enregistrée',
+    filesUpdateError: 'Erreur lors de la mise à jour des fichiers',
+    turtleToggleError: 'Erreur lors du changement du Mode Tortue',
     confirmDeleteWithData: {
       title: 'Supprimer le torrent et ses fichiers ?',
       description: 'Le torrent sera retiré du client et les fichiers téléchargés seront définitivement effacés du disque. Cette action est irréversible.',
@@ -718,6 +738,18 @@ const fr : I18nMessages = {
       revokedSuccess: 'Session révoquée.',
       revokedOthersSuccess: 'Les autres sessions ont été déconnectées.',
       failed: 'Impossible de gérer les sessions.',
+    },
+    webauthn: {
+      title: 'Passkeys / WebAuthn (domaine et origine)',
+      description:
+        'Par défaut, le domaine (RP ID) et l’origine sont détectés automatiquement depuis le serveur. Vous pouvez les forcer ici si vous utilisez un reverse proxy spécifique ou plusieurs sous-domaines.',
+      rpIdLabel: 'RP ID (domaine sans protocole ni port)',
+      originLabel: 'Origine(s) autorisée(s) (séparées par des virgules)',
+      detected: 'Valeur active par défaut',
+      autoHint: 'Laissez vide pour utiliser la détection automatique (ou les variables WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN).',
+      save: 'Enregistrer',
+      saved: 'Configuration Passkeys / WebAuthn enregistrée.',
+      failed: 'Impossible de mettre à jour la configuration WebAuthn.',
     },
     api: {
       common: {

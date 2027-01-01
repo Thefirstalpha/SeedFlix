@@ -5,8 +5,8 @@ import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { toast } from 'sonner';
 import { getMovieCollection, TmdbCollectionDetails } from '../services/tmdbService';
-import { checkMediaInWishlist, toggleWishlistMedia } from '../services/wishlistService';
 import { getTmdbImageUrl } from '../config/tmdb';
+import { useWishlist } from '../context/WishlistContext';
 import { useI18n } from '../i18n/LanguageProvider';
 
 interface CollectionSagaSectionProps {
@@ -18,29 +18,19 @@ export function CollectionSagaSection({
   collectionId,
   currentMovieId,
 }: Readonly<CollectionSagaSectionProps>) {
-  const { language } = useI18n();
+  const { t, language } = useI18n();
+  const { isInWishlist: checkWishlist, toggleWishlist } = useWishlist();
   const [collection, setCollection] = useState<TmdbCollectionDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [wishlistMap, setWishlistMap] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
 
     getMovieCollection(collectionId, language)
-      .then(async (data) => {
+      .then((data) => {
         if (!isMounted || !data) return;
         setCollection(data);
-
-        // Check wishlist status for all parts in the saga
-        const statusMap: Record<number, boolean> = {};
-        await Promise.all(
-          data.parts.map(async (part) => {
-            const inWishlist = await checkMediaInWishlist(part.id, 'movie');
-            statusMap[part.id] = inWishlist;
-          }),
-        );
-        if (isMounted) setWishlistMap(statusMap);
       })
       .catch((err) => console.error('Error loading saga collection:', err))
       .finally(() => {
@@ -64,17 +54,15 @@ export function CollectionSagaSection({
   });
 
   const handleToggleWishlist = async (partId: number, title: string) => {
-    const currentState = Boolean(wishlistMap[partId]);
     try {
-      const nextState = await toggleWishlistMedia(partId, 'movie', currentState);
-      setWishlistMap((prev) => ({ ...prev, [partId]: nextState }));
+      const nextState = await toggleWishlist(partId, 'movie');
       if (nextState) {
-        toast.success(`"${title}" ajouté à la wishlist`);
+        toast.success(t('common.wishlistAdded', { title }));
       } else {
-        toast.info(`"${title}" retiré de la wishlist`);
+        toast.info(t('common.wishlistRemoved', { title }));
       }
     } catch {
-      toast.error('Erreur lors de la mise à jour de la wishlist');
+      toast.error(t('common.wishlistUpdateError'));
     }
   };
 
@@ -97,7 +85,7 @@ export function CollectionSagaSection({
           {sortedParts.map((part, index) => {
             const isCurrent = part.id === currentMovieId;
             const year = part.release_date ? new Date(part.release_date).getFullYear() : 0;
-            const isInWishlist = Boolean(wishlistMap[part.id]);
+            const isInWishlist = checkWishlist(part.id, 'movie');
 
             return (
               <div
@@ -137,7 +125,8 @@ export function CollectionSagaSection({
                           ? 'text-pink-400 hover:text-pink-300'
                           : 'text-white/75 hover:text-white'
                       }`}
-                      title={isInWishlist ? 'Retirer de la wishlist' : 'Ajouter à la wishlist'}
+                      aria-label={isInWishlist ? t('common.wishlistRemove') : t('common.wishlistAdd')}
+                      title={isInWishlist ? t('common.wishlistRemove') : t('common.wishlistAdd')}
                     >
                       <Heart
                         className={`w-3.5 h-3.5 ${isInWishlist ? 'fill-pink-400 text-pink-400' : ''}`}

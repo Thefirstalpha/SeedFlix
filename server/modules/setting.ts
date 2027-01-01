@@ -8,6 +8,8 @@ interface GlobalConfig {
     publicKey: string;
     privateKey: string;
   } | null;
+  webauthnRpId: string | null;
+  webauthnOrigin: string | null;
 }
 
 export function clampPullAutoInterval(minutes: unknown): number {
@@ -31,6 +33,14 @@ export function readGlobalConfig(): GlobalConfig {
             publicKey: String(config.webPushVapidKeys.publicKey),
             privateKey: String(config.webPushVapidKeys.privateKey),
           }
+        : null,
+    webauthnRpId:
+      typeof config?.webauthnRpId === 'string' && config.webauthnRpId.trim()
+        ? config.webauthnRpId.trim()
+        : null,
+    webauthnOrigin:
+      typeof config?.webauthnOrigin === 'string' && config.webauthnOrigin.trim()
+        ? config.webauthnOrigin.trim()
         : null,
   };
 }

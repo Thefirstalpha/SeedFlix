@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
+import { useI18n } from '../i18n/LanguageProvider';
 import {
   getDownloadUrl,
   getStreamUrl,
@@ -37,6 +38,7 @@ export function FtpMediaViewer({
   fileSize,
   onClose,
 }: Readonly<FtpMediaViewerProps>) {
+  const { t } = useI18n();
   const mediaType: FtpMediaType = getFtpMediaType(fileName);
   const isDirectVideo = isDirectPlayableVideo(fileName);
 
@@ -312,7 +314,7 @@ export function FtpMediaViewer({
                   value={playbackMode}
                   onChange={(e) => {
                     setVideoError(null);
-                    setPlaybackMode(e.target.value as any);
+                    setPlaybackMode(e.target.value as 'direct' | 'remux' | 'transcode');
                   }}
                   className="bg-slate-800 text-white border border-white/20 rounded px-2 py-1"
                 >
@@ -344,7 +346,7 @@ export function FtpMediaViewer({
 
           {mediaType === 'text' && (
             <div className="w-full h-full max-h-[65vh] overflow-auto rounded-lg bg-slate-900/90 p-4 border border-white/10">
-              {isTextLoading && <p className="text-white/60 text-sm">Chargement du contenu...</p>}
+              {isTextLoading && <p className="text-white/60 text-sm">{t('common.loading')}</p>}
               {textError && (
                 <div className="flex items-center gap-2 text-red-300 text-sm">
                   <AlertCircle className="w-4 h-4" />

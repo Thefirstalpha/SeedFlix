@@ -37,14 +37,14 @@ interface SetupStepsNavigationProps {
   visibleSteps: Array<{
     key: string;
     title: string;
-    icon: any;
+    icon: React.ComponentType<{ className?: string }>;
     required: boolean;
   }>;
   activeStep: number;
   firstIncompleteStep: number;
   stepsScrollerRef: React.RefObject<HTMLDivElement | null>;
   stepItemRefs: React.MutableRefObject<Array<HTMLDivElement | null>>;
-  t: (key: string, params?: Record<string, any>) => string;
+  t: (key: string, params?: Record<string, string | number>) => string;
 }
 
 function SetupStepsNavigation({

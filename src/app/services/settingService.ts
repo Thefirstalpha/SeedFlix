@@ -189,3 +189,41 @@ export async function removeWebPushBrowser(subscriptionId: string) {
         throw new Error(errorData.error || 'Failed to remove browser');
     }
 }
+
+export interface WebAuthnAdminSettings {
+    rpId: string;
+    origin: string;
+    envRpId: string;
+    envOrigin: string;
+    detectedRpId: string;
+    detectedOrigin: string;
+}
+
+export async function getWebAuthnSettings(): Promise<WebAuthnAdminSettings> {
+    const response = await fetch('/api/settings/webauthn', {
+        method: 'GET',
+        credentials: 'include',
+    });
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to load WebAuthn settings');
+    }
+    return response.json();
+}
+
+export async function updateWebAuthnSettings(payload: {
+    rpId: string;
+    origin: string;
+}): Promise<{ ok: boolean; rpId: string; origin: string }> {
+    const response = await fetch('/api/settings/webauthn', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to update WebAuthn settings');
+    }
+    return response.json();
+}
