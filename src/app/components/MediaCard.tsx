@@ -1,14 +1,12 @@
-import React, { useState } from 'react';
 import { Calendar, Eye, Heart, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
 import type { IndexerAvailabilitySummary } from '../../../common/indexer';
-import { useWishlist } from '../context/WishlistContext';
+import { useWishlistToggle } from '../hooks/useWishlistToggle';
 import { useI18n } from '../i18n/LanguageProvider';
 import { AvailabilityPosterBadge } from './AvailabilityBadge';
 import { MediaPoster } from './MediaPoster';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
-import { toast } from 'sonner';
 
 export interface MediaCardData {
   id: number;
@@ -29,7 +27,6 @@ interface MediaCardProps {
 
 export function MediaCard({ item, type, priority = false }: Readonly<MediaCardProps>) {
   const { t, language } = useI18n();
-  const { isInWishlist, toggleWishlist } = useWishlist();
   const isSeries = type === 'series';
   const link = isSeries ? `/series/${item.id}` : `/movie/${item.id}`;
   const gradientClass = isSeries
@@ -39,29 +36,11 @@ export function MediaCard({ item, type, priority = false }: Readonly<MediaCardPr
     ? 'bg-cyan-600/20 text-cyan-200 border-cyan-500/30'
     : 'bg-purple-600/20 text-purple-300 border-purple-500/30';
 
-  const inWishlist = isInWishlist(item.id, type);
-  const [isWishlistLoading, setIsWishlistLoading] = useState<boolean>(false);
-
-  const handleWishlistToggle = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (isWishlistLoading) return;
-    setIsWishlistLoading(true);
-
-    try {
-      const nextState = await toggleWishlist(item.id, type);
-      if (nextState) {
-        toast.success(t('common.wishlistAdded', { title: item.title }));
-      } else {
-        toast.info(t('common.wishlistRemoved', { title: item.title }));
-      }
-    } catch {
-      toast.error(t('common.wishlistUpdateError'));
-    } finally {
-      setIsWishlistLoading(false);
-    }
-  };
+  const { inWishlist, isWishlistLoading, handleWishlistToggle } = useWishlistToggle(
+    item.id,
+    type,
+    item.title,
+  );
 
   return (
     <Link to={link}>

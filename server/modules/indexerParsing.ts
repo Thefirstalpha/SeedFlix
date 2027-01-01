@@ -194,57 +194,65 @@ function extractGuid(block: TorznabItemBlock): string {
   return String(guidMatch);
 }
 
-export async function parseMovieIndexerResponse(
-  xmlBody: TorznabRssXml | unknown,
-): Promise<IndexerMovieResult[]> {
+function extractTorznabItemBlocks(xmlBody: TorznabRssXml | unknown): TorznabItemBlock[] {
   const body = xmlBody as TorznabRssXml | null | undefined;
   if (!body?.rss?.channel) {
     throw new ErrorCode('Invalid Indexer response format');
   }
-
   const rawItemBlocks = body.rss.channel.item || [];
-  const itemBlocks = Array.isArray(rawItemBlocks) ? rawItemBlocks : [rawItemBlocks];
+  return Array.isArray(rawItemBlocks) ? rawItemBlocks : [rawItemBlocks];
+}
 
+function buildBaseIndexerResult(
+  block: TorznabItemBlock,
+  title: string,
+  attributes: Record<string, string | number | undefined>,
+): IndexerMovieResult {
+  const imdbRaw = attributes.imdbid ?? attributes.imdb;
+
+  return {
+    title,
+    link: typeof block.link === 'string' ? block.link : '',
+    guid: extractGuid(block),
+    pubDate: typeof block.pubDate === 'string' ? block.pubDate : undefined,
+    tmdbId:
+      attributes.tmdbid !== undefined && attributes.tmdbid !== ''
+        ? String(attributes.tmdbid)
+        : undefined,
+    imdbId: normalizeImdbId(imdbRaw !== undefined ? String(imdbRaw) : undefined) || undefined,
+    size: attributes.size ? Number(attributes.size) : undefined,
+    sizeHuman: attributes.size ? humanFileSize(Number(attributes.size)) : undefined,
+    seeders: attributes.seeders ? Number(attributes.seeders) : undefined,
+    leechers: attributes.leechers ? Number(attributes.leechers) : undefined,
+    quality:
+      extractQuality(title) ||
+      normalizeQuality(attributes.quality !== undefined ? String(attributes.quality) : undefined) ||
+      undefined,
+    language:
+      extractLanguage(title) ||
+      normalizeLanguage(
+        attributes.language !== undefined ? String(attributes.language) : undefined,
+      ) ||
+      undefined,
+    categories: attributes.categories
+      ? String(attributes.categories)
+          .split(',')
+          .map((s) => s.trim())
+      : undefined,
+  };
+}
+
+export async function parseMovieIndexerResponse(
+  xmlBody: TorznabRssXml | unknown,
+): Promise<IndexerMovieResult[]> {
+  const itemBlocks = extractTorznabItemBlocks(xmlBody);
   const results: IndexerMovieResult[] = [];
 
   for (const block of itemBlocks) {
     if (!block) continue;
     const title = String(block.title ?? '');
     const attributes = extractTorznabAttrMap(block);
-    const imdbRaw = attributes.imdbid ?? attributes.imdb;
-
-    results.push({
-      title,
-      link: typeof block.link === 'string' ? block.link : '',
-      guid: extractGuid(block),
-      pubDate: typeof block.pubDate === 'string' ? block.pubDate : undefined,
-      tmdbId:
-        attributes.tmdbid !== undefined && attributes.tmdbid !== ''
-          ? String(attributes.tmdbid)
-          : undefined,
-      imdbId: normalizeImdbId(imdbRaw !== undefined ? String(imdbRaw) : undefined) || undefined,
-      size: attributes.size ? Number(attributes.size) : undefined,
-      sizeHuman: attributes.size ? humanFileSize(Number(attributes.size)) : undefined,
-      seeders: attributes.seeders ? Number(attributes.seeders) : undefined,
-      leechers: attributes.leechers ? Number(attributes.leechers) : undefined,
-      quality:
-        extractQuality(title) ||
-        normalizeQuality(
-          attributes.quality !== undefined ? String(attributes.quality) : undefined,
-        ) ||
-        undefined,
-      language:
-        extractLanguage(title) ||
-        normalizeLanguage(
-          attributes.language !== undefined ? String(attributes.language) : undefined,
-        ) ||
-        undefined,
-      categories: attributes.categories
-        ? String(attributes.categories)
-            .split(',')
-            .map((s) => s.trim())
-        : undefined,
-    });
+    results.push(buildBaseIndexerResult(block, title, attributes));
   }
 
   return results;
@@ -253,53 +261,16 @@ export async function parseMovieIndexerResponse(
 export async function parseSeriesIndexerResponse(
   xmlBody: TorznabRssXml | unknown,
 ): Promise<IndexerSeriesResult[]> {
-  const body = xmlBody as TorznabRssXml | null | undefined;
-  if (!body?.rss?.channel) {
-    throw new ErrorCode('Invalid Indexer response format');
-  }
-
-  const rawItemBlocks = body.rss.channel.item || [];
-  const itemBlocks = Array.isArray(rawItemBlocks) ? rawItemBlocks : [rawItemBlocks];
-
+  const itemBlocks = extractTorznabItemBlocks(xmlBody);
   const results: IndexerSeriesResult[] = [];
 
   for (const block of itemBlocks) {
     if (!block) continue;
     const title = typeof block.title === 'string' ? block.title : '';
     const attributes = extractTorznabAttrMap(block);
-    const imdbRaw = attributes.imdbid ?? attributes.imdb;
 
     results.push({
-      title,
-      link: typeof block.link === 'string' ? block.link : '',
-      guid: extractGuid(block),
-      pubDate: typeof block.pubDate === 'string' ? block.pubDate : undefined,
-      tmdbId:
-        attributes.tmdbid !== undefined && attributes.tmdbid !== ''
-          ? String(attributes.tmdbid)
-          : undefined,
-      imdbId: normalizeImdbId(imdbRaw !== undefined ? String(imdbRaw) : undefined) || undefined,
-      size: attributes.size ? Number(attributes.size) : undefined,
-      sizeHuman: attributes.size ? humanFileSize(Number(attributes.size)) : undefined,
-      seeders: attributes.seeders ? Number(attributes.seeders) : undefined,
-      leechers: attributes.leechers ? Number(attributes.leechers) : undefined,
-      quality:
-        extractQuality(title) ||
-        normalizeQuality(
-          attributes.quality !== undefined ? String(attributes.quality) : undefined,
-        ) ||
-        undefined,
-      language:
-        extractLanguage(title) ||
-        normalizeLanguage(
-          attributes.language !== undefined ? String(attributes.language) : undefined,
-        ) ||
-        undefined,
-      categories: attributes.categories
-        ? String(attributes.categories)
-            .split(',')
-            .map((s) => s.trim())
-        : undefined,
+      ...buildBaseIndexerResult(block, title, attributes),
       seasonNumber: attributes.season
         ? Number(attributes.season)
         : extractSeasonNumber(title) || undefined,

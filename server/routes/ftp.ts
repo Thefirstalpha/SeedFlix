@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Request, Response, Router } from 'express';
 import { authentication } from '../modules/auth';
 import { getErrorMessage } from '../modules/errors';
 import { FtpSettings, StorageProtocol } from '../../common/settings';
@@ -214,47 +214,27 @@ router.get('/ftp/list', async (req, res) => {
 
 // ─── Gestion des fichiers ─────────────────────────────────────────────────────
 
-router.post('/ftp/mkdir', async (req, res) => {
-  const path = String(req.body?.path || '').trim();
-  if (!path) {
-    res.status(400).json({ error: 'path requis' });
-    return;
-  }
-  try {
-    await makeDirectory(req.user.id, path);
-    res.json({ ok: true });
-  } catch (err: unknown) {
-    res.status(500).json({ ok: false, error: getErrorMessage(err) });
-  }
-});
+function handleFtpPathAction(
+  action: (userId: Parameters<typeof makeDirectory>[0], path: string) => Promise<void>,
+) {
+  return async (req: Request, res: Response) => {
+    const path = String(req.body?.path || '').trim();
+    if (!path) {
+      res.status(400).json({ error: 'path requis' });
+      return;
+    }
+    try {
+      await action(req.user.id, path);
+      res.json({ ok: true });
+    } catch (err: unknown) {
+      res.status(500).json({ ok: false, error: getErrorMessage(err) });
+    }
+  };
+}
 
-router.delete('/ftp/file', async (req, res) => {
-  const path = String(req.body?.path || '').trim();
-  if (!path) {
-    res.status(400).json({ error: 'path requis' });
-    return;
-  }
-  try {
-    await removeFile(req.user.id, path);
-    res.json({ ok: true });
-  } catch (err: unknown) {
-    res.status(500).json({ ok: false, error: getErrorMessage(err) });
-  }
-});
-
-router.delete('/ftp/directory', async (req, res) => {
-  const path = String(req.body?.path || '').trim();
-  if (!path) {
-    res.status(400).json({ error: 'path requis' });
-    return;
-  }
-  try {
-    await removeDirectory(req.user.id, path);
-    res.json({ ok: true });
-  } catch (err: unknown) {
-    res.status(500).json({ ok: false, error: getErrorMessage(err) });
-  }
-});
+router.post('/ftp/mkdir', handleFtpPathAction(makeDirectory));
+router.delete('/ftp/file', handleFtpPathAction(removeFile));
+router.delete('/ftp/directory', handleFtpPathAction(removeDirectory));
 
 // Suppression groupée (connexion unique réutilisée)
 router.post('/ftp/delete-batch', async (req, res) => {

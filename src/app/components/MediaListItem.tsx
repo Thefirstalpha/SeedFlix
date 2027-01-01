@@ -1,9 +1,7 @@
-import React, { useState } from 'react';
 import { Calendar, Eye, Heart, Star, Tv } from 'lucide-react';
 import { Link } from 'react-router';
-import { toast } from 'sonner';
 import type { IndexerAvailabilitySummary } from '../../../common/indexer';
-import { useWishlist } from '../context/WishlistContext';
+import { useWishlistToggle } from '../hooks/useWishlistToggle';
 import { AvailabilityInlineBadge } from './AvailabilityBadge';
 import { MediaPoster } from './MediaPoster';
 import { Badge } from './ui/badge';
@@ -30,7 +28,6 @@ interface MediaListItemProps {
 
 export function MediaListItem({ item, type, showTypeBadge }: Readonly<MediaListItemProps>) {
   const { t, language } = useI18n();
-  const { isInWishlist, toggleWishlist } = useWishlist();
   const isSeries = type === 'series';
   const link = isSeries ? `/series/${item.id}` : `/movie/${item.id}`;
   const gradientClass = isSeries
@@ -44,29 +41,11 @@ export function MediaListItem({ item, type, showTypeBadge }: Readonly<MediaListI
     ? 'bg-cyan-600/20 text-cyan-200 border-cyan-500/30 text-xs'
     : 'bg-purple-600/20 text-purple-300 border-purple-500/30 text-xs';
 
-  const inWishlist = isInWishlist(item.id, type);
-  const [isWishlistLoading, setIsWishlistLoading] = useState(false);
-
-  const handleWishlistToggle = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (isWishlistLoading) return;
-    setIsWishlistLoading(true);
-
-    try {
-      const nextState = await toggleWishlist(item.id, type);
-      if (nextState) {
-        toast.success(t('common.wishlistAdded', { title: item.title }));
-      } else {
-        toast.info(t('common.wishlistRemoved', { title: item.title }));
-      }
-    } catch {
-      toast.error(t('common.wishlistUpdateError'));
-    } finally {
-      setIsWishlistLoading(false);
-    }
-  };
+  const { inWishlist, isWishlistLoading, handleWishlistToggle } = useWishlistToggle(
+    item.id,
+    type,
+    item.title,
+  );
 
   return (
     <Link to={link} className="block group">
