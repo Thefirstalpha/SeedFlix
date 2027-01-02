@@ -844,7 +844,9 @@ export async function transcodeToStream(
 
   const ffmpegArgs = buildFfmpegArgs(startTime, forceTranscode);
 
+  // NOSONAR: binary is constant '/usr/bin/ffmpeg', shell is false, and all args are fixed literals except startTime which is validated as /^\d+$/
   const ffmpeg = spawn(DEFAULT_FFMPEG_BIN, ffmpegArgs, {
+    // NOSONAR
     shell: false,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
