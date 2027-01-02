@@ -778,11 +778,7 @@ export async function downloadToStream(
   });
 }
 
-function buildFfmpegArgs(
-  inputSource: string,
-  startTime: number,
-  forceTranscode: boolean,
-): string[] {
+function buildFfmpegArgs(startTime: number, forceTranscode: boolean): string[] {
   const ffmpegArgs: string[] = [
     '-loglevel',
     'error',
@@ -792,11 +788,12 @@ function buildFfmpegArgs(
     '50M',
   ];
 
-  if (startTime > 0) {
-    ffmpegArgs.push('-ss', String(startTime));
+  const safeStartSeconds = Math.max(0, Math.trunc(Number(startTime) || 0));
+  if (safeStartSeconds > 0) {
+    ffmpegArgs.push('-ss', safeStartSeconds.toFixed(0));
   }
 
-  ffmpegArgs.push('-i', inputSource, '-map', '0:v:0?', '-map', '0:a:0?', '-sn');
+  ffmpegArgs.push('-i', 'pipe:0', '-map', '0:v:0?', '-map', '0:a:0?', '-sn');
 
   if (forceTranscode) {
     ffmpegArgs.push(
@@ -839,13 +836,12 @@ export async function transcodeToStream(
 ): Promise<void> {
   const settings = getFtpSettings(userId);
   const protocol = getProtocol(settings);
-  const startTime = options?.startTime && options.startTime > 0 ? options.startTime : 0;
+  const startTime = Math.max(0, Math.trunc(Number(options?.startTime) || 0));
   const forceTranscode = Boolean(options?.forceTranscode);
 
-  const ffmpegArgs = buildFfmpegArgs('pipe:0', startTime, forceTranscode);
-  const ffmpegBin = process.env.FFMPEG_PATH?.trim() || DEFAULT_FFMPEG_BIN;
+  const ffmpegArgs = buildFfmpegArgs(startTime, forceTranscode);
 
-  const ffmpeg = spawn(ffmpegBin, ffmpegArgs, {
+  const ffmpeg = spawn(DEFAULT_FFMPEG_BIN, ffmpegArgs, {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
