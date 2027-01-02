@@ -46,7 +46,7 @@ export function MediaGridSection({
       return;
     }
     const target = loadMoreRef.current;
-    if (!target || typeof window.IntersectionObserver === 'undefined') {
+    if (!target || window.IntersectionObserver === undefined) {
       return;
     }
 

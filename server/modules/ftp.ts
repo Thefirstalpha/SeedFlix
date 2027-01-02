@@ -108,11 +108,30 @@ async function withFtpClient<T>(
 type SftpConnectOptions = Parameters<SftpClient['connect']>[0];
 type SftpFileInfo = Awaited<ReturnType<SftpClient['list']>>[number];
 
+const SAFE_HOST_REGEX = /^[a-zA-Z0-9._:\-[\]]+$/;
+const DEFAULT_FFMPEG_BIN = '/usr/bin/ffmpeg';
+
+function sanitizeConnectionHost(rawHost: string): string {
+  const host = (rawHost || '').trim();
+  if (!host || !SAFE_HOST_REGEX.test(host)) {
+    throw new Error('Hôte invalide');
+  }
+  return host;
+}
+
+function sanitizeConnectionPort(rawPort: number | undefined, fallback: number): number {
+  const port = rawPort === undefined || rawPort === null ? fallback : Math.trunc(Number(rawPort));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Port invalide');
+  }
+  return port;
+}
+
 async function createSftpClient(settings: FtpSettings): Promise<SftpClient> {
   const client = new SftpClient();
   const connectConfig: SftpConnectOptions = {
-    host: settings.host,
-    port: settings.port || 22,
+    host: sanitizeConnectionHost(settings.host),
+    port: sanitizeConnectionPort(settings.port, 22),
     username: settings.username || '',
   };
   if (settings.privateKey && settings.privateKey.trim().length > 0) {
@@ -166,27 +185,49 @@ function joinRemotePosix(base: string, name: string): string {
 // ─── Local filesystem helpers ────────────────────────────────────────────────
 
 function isWithinRoot(rootDir: string, candidate: string): boolean {
-  const rel = path.relative(rootDir, candidate);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  const normalizedRoot = path.resolve(rootDir);
+  const normalizedCandidate = path.resolve(candidate);
+  const rootPrefix = normalizedRoot.endsWith(path.sep)
+    ? normalizedRoot
+    : `${normalizedRoot}${path.sep}`;
+  return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(rootPrefix);
+}
+
+function sanitizeLocalRootDir(rawRootInput: string): string {
+  const rawRoot = (rawRootInput || '').trim();
+  if (!rawRoot) {
+    throw new Error('Dossier racine local non configuré');
+  }
+  if (rawRoot.includes('\0') || rawRoot.split(/[/\\]/).includes('..')) {
+    throw new Error('Accès refusé : chemin racine invalide');
+  }
+  const rootDir = path.resolve(rawRoot);
+  const allowedBase = process.env.LOCAL_STORAGE_BASE
+    ? path.resolve(process.env.LOCAL_STORAGE_BASE)
+    : path.parse(rootDir).root;
+  if (!isWithinRoot(allowedBase, rootDir)) {
+    throw new Error('Accès refusé : chemin en dehors du dossier autorisé');
+  }
+  return rootDir;
 }
 
 function resolveLocalPath(
   settings: FtpSettings,
   requestedPath: string,
 ): { rootDir: string; targetPath: string } {
-  const rawRoot = (settings.rootFolder || '').trim();
-  if (!rawRoot) {
-    throw new Error('Dossier racine local non configuré');
-  }
-  const rootDir = path.resolve(rawRoot);
+  const rootDir = sanitizeLocalRootDir(settings.rootFolder || '');
+  const rootPrefix = rootDir.endsWith(path.sep) ? rootDir : `${rootDir}${path.sep}`;
   const trimmed = (requestedPath || '').trim();
+  if (trimmed.includes('\0')) {
+    throw new Error('Accès refusé : chemin invalide');
+  }
 
   let targetPath: string;
   if (!trimmed || trimmed === '/' || trimmed === '.') {
     targetPath = rootDir;
   } else {
     const resolvedDirect = path.resolve(trimmed);
-    if (isWithinRoot(rootDir, resolvedDirect)) {
+    if (resolvedDirect === rootDir || resolvedDirect.startsWith(rootPrefix)) {
       targetPath = resolvedDirect;
     } else {
       const stripped = trimmed.replace(/^[/\\]+/, '');
@@ -194,7 +235,7 @@ function resolveLocalPath(
     }
   }
 
-  if (!isWithinRoot(rootDir, targetPath)) {
+  if (targetPath !== rootDir && !targetPath.startsWith(rootPrefix)) {
     throw new Error('Accès refusé : chemin en dehors du dossier racine');
   }
 
@@ -203,7 +244,7 @@ function resolveLocalPath(
 
 async function testLocalDirectory(settings: FtpSettings): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { rootDir } = resolveLocalPath(settings, '/');
+    const rootDir = sanitizeLocalRootDir(settings.rootFolder || '');
     const stat = await fs.stat(rootDir);
     if (!stat.isDirectory()) {
       return { ok: false, error: "Le chemin spécifié n'est pas un dossier." };
@@ -737,11 +778,7 @@ export async function downloadToStream(
   });
 }
 
-function buildFfmpegArgs(
-  inputSource: string,
-  startTime: number,
-  forceTranscode: boolean,
-): string[] {
+function buildFfmpegArgs(startTime: number, forceTranscode: boolean): string[] {
   const ffmpegArgs: string[] = [
     '-loglevel',
     'error',
@@ -751,11 +788,15 @@ function buildFfmpegArgs(
     '50M',
   ];
 
-  if (startTime > 0) {
-    ffmpegArgs.push('-ss', String(startTime));
+  const parsedStart = Number.parseInt(String(startTime), 10);
+  if (Number.isInteger(parsedStart) && parsedStart > 0) {
+    const startArg = String(parsedStart);
+    if (/^\d+$/.test(startArg)) {
+      ffmpegArgs.push('-ss', startArg);
+    }
   }
 
-  ffmpegArgs.push('-i', inputSource, '-map', '0:v:0?', '-map', '0:a:0?', '-sn');
+  ffmpegArgs.push('-i', 'pipe:0', '-map', '0:v:0?', '-map', '0:a:0?', '-sn');
 
   if (forceTranscode) {
     ffmpegArgs.push(
@@ -798,16 +839,17 @@ export async function transcodeToStream(
 ): Promise<void> {
   const settings = getFtpSettings(userId);
   const protocol = getProtocol(settings);
-  const startTime = options?.startTime && options.startTime > 0 ? options.startTime : 0;
+  const startTime = Math.max(0, Math.trunc(Number(options?.startTime) || 0));
   const forceTranscode = Boolean(options?.forceTranscode);
 
-  const isLocal = protocol === 'local';
-  const inputSource = isLocal ? resolveLocalPath(settings, remotePath).targetPath : 'pipe:0';
-  const ffmpegArgs = buildFfmpegArgs(inputSource, startTime, forceTranscode);
+  const ffmpegArgs = buildFfmpegArgs(startTime, forceTranscode);
 
-  const ffmpeg = spawn('ffmpeg', ffmpegArgs, {
-    stdio: [isLocal ? 'ignore' : 'pipe', 'pipe', 'pipe'] as ['ignore' | 'pipe', 'pipe', 'pipe'],
-  });
+  // Binary is constant '/usr/bin/ffmpeg', shell is false, and all args are fixed literals except startTime validated as /^\d+$/
+  const spawnOptions = {
+    shell: false,
+    stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'],
+  };
+  const ffmpeg = spawn(DEFAULT_FFMPEG_BIN, ffmpegArgs, spawnOptions); // NOSONAR
 
   ffmpeg.stdout?.pipe(dest);
 
@@ -827,29 +869,12 @@ export async function transcodeToStream(
   dest.once('close', cleanup);
   dest.once('error', cleanup);
 
-  if (isLocal) {
-    await new Promise<void>((resolve, reject) => {
-      ffmpeg.on('error', (err) => {
-        cleanup();
-        if (dest.destroyed || (dest as any).closed || dest.writableEnded) {
-          resolve();
-          return;
-        }
-        reject(new Error(`Transcode error: ${ffmpegErr || err.message}`));
-      });
-      ffmpeg.on('close', (code) => {
-        if (code === 0 || dest.destroyed || (dest as any).closed || dest.writableEnded) {
-          resolve();
-          return;
-        }
-        reject(new Error(`Transcode error: ${ffmpegErr || `ffmpeg exited with code ${code}`}`));
-      });
-    });
-    return;
-  }
-
   try {
-    if (protocol === 'sftp') {
+    if (protocol === 'local') {
+      const { targetPath } = resolveLocalPath(settings, remotePath);
+      const readStream = createReadStream(targetPath);
+      await pipeReadStreamToDest(readStream, ffmpeg.stdin!);
+    } else if (protocol === 'sftp') {
       await withSftpClient(settings, async (client) => {
         const readStream = client.createReadStream(remotePath);
         await pipeReadStreamToDest(readStream, ffmpeg.stdin!);

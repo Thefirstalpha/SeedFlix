@@ -175,10 +175,10 @@ function normalizeTorznabAttrs(block: TorznabItemBlock): TorznabAttr[] {
   return [];
 }
 
-function extractTorznabAttrMap(
-  block: TorznabItemBlock,
-): Record<string, string | number | undefined> {
-  const attributes: Record<string, string | number | undefined> = {};
+type TorznabAttrValue = string | number | undefined;
+
+function extractTorznabAttrMap(block: TorznabItemBlock): Record<string, TorznabAttrValue> {
+  const attributes: Record<string, TorznabAttrValue> = {};
   for (const item of normalizeTorznabAttrs(block)) {
     if (item?.name) {
       attributes[item.name] = item.value;
@@ -188,14 +188,13 @@ function extractTorznabAttrMap(
 }
 
 function extractGuid(block: TorznabItemBlock): string {
-  const guidMatch =
-    typeof block.guid === 'object' && block.guid !== null
-      ? block.guid['#text'] || String(block.guid)
-      : block.guid;
-  return String(guidMatch);
+  if (typeof block.guid === 'object' && block.guid !== null) {
+    return typeof block.guid['#text'] === 'string' ? block.guid['#text'] : '';
+  }
+  return block.guid ?? '';
 }
 
-function extractTorznabItemBlocks(xmlBody: TorznabRssXml | unknown): TorznabItemBlock[] {
+function extractTorznabItemBlocks(xmlBody: unknown): TorznabItemBlock[] {
   const body = xmlBody as TorznabRssXml | null | undefined;
   if (!body?.rss?.channel) {
     throw new ErrorCode('Invalid Indexer response format');
@@ -206,7 +205,7 @@ function extractTorznabItemBlocks(xmlBody: TorznabRssXml | unknown): TorznabItem
 
 function extractCategories(block: TorznabItemBlock): string[] | undefined {
   const values = new Set<string>();
-  const addRaw = (raw: string | number | undefined) => {
+  const addRaw = (raw: TorznabAttrValue) => {
     if (raw === undefined || raw === null) return;
     for (const part of String(raw).split(',')) {
       const trimmed = part.trim();
@@ -232,7 +231,7 @@ function extractCategories(block: TorznabItemBlock): string[] | undefined {
 function buildBaseIndexerResult(
   block: TorznabItemBlock,
   title: string,
-  attributes: Record<string, string | number | undefined>,
+  attributes: Record<string, TorznabAttrValue>,
 ): IndexerMovieResult {
   const imdbRaw = attributes.imdbid ?? attributes.imdb;
 
@@ -264,9 +263,7 @@ function buildBaseIndexerResult(
   };
 }
 
-export async function parseMovieIndexerResponse(
-  xmlBody: TorznabRssXml | unknown,
-): Promise<IndexerMovieResult[]> {
+export function parseMovieIndexerResponse(xmlBody: unknown): IndexerMovieResult[] {
   const itemBlocks = extractTorznabItemBlocks(xmlBody);
   const results: IndexerMovieResult[] = [];
 
@@ -280,9 +277,7 @@ export async function parseMovieIndexerResponse(
   return results;
 }
 
-export async function parseSeriesIndexerResponse(
-  xmlBody: TorznabRssXml | unknown,
-): Promise<IndexerSeriesResult[]> {
+export function parseSeriesIndexerResponse(xmlBody: unknown): IndexerSeriesResult[] {
   const itemBlocks = extractTorznabItemBlocks(xmlBody);
   const results: IndexerSeriesResult[] = [];
 
