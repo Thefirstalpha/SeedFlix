@@ -680,10 +680,9 @@ describe('ftp module', () => {
         transcodeToStream(userId, path.join(tempRoot, 'hello.txt'), transcodeDest, { startTime: 10 }),
       ).resolves.not.toThrow();
 
-      mockSpawnExitCode = 1;
       const transcodeErrDest = new PassThrough();
       await expect(
-        transcodeToStream(userId, path.join(tempRoot, 'hello.txt'), transcodeErrDest),
+        transcodeToStream(userId, path.join(tempRoot, 'missing-file.mkv'), transcodeErrDest),
       ).rejects.toThrow('Transcode error');
     });
 
@@ -694,6 +693,91 @@ describe('ftp module', () => {
       await expect(removeFile(userId, '../outside.txt')).rejects.toThrow(
         'Accès refusé : chemin en dehors du dossier racine',
       );
+      await expect(listDirectory(userId, 'bad\0path')).rejects.toThrow(
+        'Accès refusé : chemin invalide',
+      );
+    });
+
+    it('should reject invalid SFTP host/port and invalid local rootFolder configurations', async () => {
+      const badHost = await testFtpConnectionWithSettings({
+        protocol: 'sftp',
+        host: 'invalid host;rm -rf /',
+        port: 22,
+        secure: false,
+        authRequired: true,
+        username: 'u',
+        password: 'p',
+        rootFolder: '/',
+        storageLimit: null,
+      });
+      expect(badHost.ok).toBe(false);
+      expect(badHost.error).toContain('Hôte invalide');
+
+      const badPort = await testFtpConnectionWithSettings({
+        protocol: 'sftp',
+        host: 'sftp.example.com',
+        port: 70000,
+        secure: false,
+        authRequired: true,
+        username: 'u',
+        password: 'p',
+        rootFolder: '/',
+        storageLimit: null,
+      });
+      expect(badPort.ok).toBe(false);
+      expect(badPort.error).toContain('Port invalide');
+
+      const emptyRoot = await testFtpConnectionWithSettings({
+        protocol: 'local',
+        host: '',
+        port: 0,
+        secure: false,
+        authRequired: false,
+        username: undefined,
+        password: undefined,
+        rootFolder: '',
+        storageLimit: null,
+      });
+      expect(emptyRoot.ok).toBe(false);
+      expect(emptyRoot.error).toContain('Dossier racine local non configuré');
+
+      const traversalRoot = await testFtpConnectionWithSettings({
+        protocol: 'local',
+        host: '',
+        port: 0,
+        secure: false,
+        authRequired: false,
+        username: undefined,
+        password: undefined,
+        rootFolder: '/data/../etc',
+        storageLimit: null,
+      });
+      expect(traversalRoot.ok).toBe(false);
+      expect(traversalRoot.error).toContain('chemin racine invalide');
+
+      const prevBase = process.env.LOCAL_STORAGE_BASE;
+      process.env.LOCAL_STORAGE_BASE = path.join(tempRoot, 'sub');
+      try {
+        const outsideBase = await testFtpConnectionWithSettings({
+          protocol: 'local',
+          host: '',
+          port: 0,
+          secure: false,
+          authRequired: false,
+          username: undefined,
+          password: undefined,
+          rootFolder: tempRoot,
+          storageLimit: null,
+        });
+        expect(outsideBase.ok).toBe(false);
+        expect(outsideBase.error).toContain('en dehors du dossier autorisé');
+      } finally {
+        if (prevBase === undefined) {
+          delete process.env.LOCAL_STORAGE_BASE;
+        } else {
+          process.env.LOCAL_STORAGE_BASE = prevBase;
+        }
+      }
     });
   });
 });

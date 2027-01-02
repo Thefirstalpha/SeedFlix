@@ -216,6 +216,7 @@ function resolveLocalPath(
   requestedPath: string,
 ): { rootDir: string; targetPath: string } {
   const rootDir = sanitizeLocalRootDir(settings.rootFolder || '');
+  const rootPrefix = rootDir.endsWith(path.sep) ? rootDir : `${rootDir}${path.sep}`;
   const trimmed = (requestedPath || '').trim();
   if (trimmed.includes('\0')) {
     throw new Error('Accès refusé : chemin invalide');
@@ -226,7 +227,7 @@ function resolveLocalPath(
     targetPath = rootDir;
   } else {
     const resolvedDirect = path.resolve(trimmed);
-    if (isWithinRoot(rootDir, resolvedDirect)) {
+    if (resolvedDirect === rootDir || resolvedDirect.startsWith(rootPrefix)) {
       targetPath = resolvedDirect;
     } else {
       const stripped = trimmed.replace(/^[/\\]+/, '');
@@ -234,7 +235,7 @@ function resolveLocalPath(
     }
   }
 
-  if (!isWithinRoot(rootDir, targetPath)) {
+  if (targetPath !== rootDir && !targetPath.startsWith(rootPrefix)) {
     throw new Error('Accès refusé : chemin en dehors du dossier racine');
   }
 
@@ -841,15 +842,11 @@ export async function transcodeToStream(
   const startTime = options?.startTime && options.startTime > 0 ? options.startTime : 0;
   const forceTranscode = Boolean(options?.forceTranscode);
 
-  const isLocal = protocol === 'local';
-  const inputSource = isLocal
-    ? `file:${resolveLocalPath(settings, remotePath).targetPath}`
-    : 'pipe:0';
-  const ffmpegArgs = buildFfmpegArgs(inputSource, startTime, forceTranscode);
+  const ffmpegArgs = buildFfmpegArgs('pipe:0', startTime, forceTranscode);
   const ffmpegBin = process.env.FFMPEG_PATH?.trim() || DEFAULT_FFMPEG_BIN;
 
   const ffmpeg = spawn(ffmpegBin, ffmpegArgs, {
-    stdio: [isLocal ? 'ignore' : 'pipe', 'pipe', 'pipe'] as ['ignore' | 'pipe', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
 
   ffmpeg.stdout?.pipe(dest);
@@ -870,29 +867,12 @@ export async function transcodeToStream(
   dest.once('close', cleanup);
   dest.once('error', cleanup);
 
-  if (isLocal) {
-    await new Promise<void>((resolve, reject) => {
-      ffmpeg.on('error', (err) => {
-        cleanup();
-        if (dest.destroyed || (dest as any).closed || dest.writableEnded) {
-          resolve();
-          return;
-        }
-        reject(new Error(`Transcode error: ${ffmpegErr || err.message}`));
-      });
-      ffmpeg.on('close', (code) => {
-        if (code === 0 || dest.destroyed || (dest as any).closed || dest.writableEnded) {
-          resolve();
-          return;
-        }
-        reject(new Error(`Transcode error: ${ffmpegErr || `ffmpeg exited with code ${code}`}`));
-      });
-    });
-    return;
-  }
-
   try {
-    if (protocol === 'sftp') {
+    if (protocol === 'local') {
+      const { targetPath } = resolveLocalPath(settings, remotePath);
+      const readStream = createReadStream(targetPath);
+      await pipeReadStreamToDest(readStream, ffmpeg.stdin!);
+    } else if (protocol === 'sftp') {
       await withSftpClient(settings, async (client) => {
         const readStream = client.createReadStream(remotePath);
         await pipeReadStreamToDest(readStream, ffmpeg.stdin!);
