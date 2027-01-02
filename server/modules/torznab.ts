@@ -69,11 +69,11 @@ export async function searchTorznab(
     offset: String(Math.max(0, Number(offset) || 0)),
   };
   if (tmdbId) params['tmdbid'] = String(tmdbId);
-  if (query && query.trim()) params['q'] = query.trim();
+  if (query?.trim()) params['q'] = query.trim();
   if (options?.season !== undefined && options.season !== '') {
     params['season'] = String(options.season);
   }
-  if (options?.cat && options.cat.trim()) {
+  if (options?.cat?.trim()) {
     params['cat'] = options.cat.trim();
   }
   return await runTorznabQuery(settings, params);

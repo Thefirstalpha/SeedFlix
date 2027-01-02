@@ -25,14 +25,7 @@ import {
 } from './availabilityCache';
 import { emitToAllUsers } from './events';
 import {
-  extractEpisodeNumber,
-  extractLanguage,
-  extractQuality,
-  extractSeasonNumber,
-  extractSource,
   matchesIndexerFilters,
-  normalizeLanguage,
-  normalizeQuality,
   parseMovieIndexerResponse,
   parseSeriesIndexerResponse,
   sortByBestRelease,
@@ -47,7 +40,7 @@ export {
   matchesIndexerFilters,
   normalizeLanguage,
   normalizeQuality,
-};
+} from './indexerParsing';
 
 export function getIndexerSettings(userId: number): IndexerSettings | null {
   const raw = getUser(userId)?.settings?.indexer || null;
@@ -120,7 +113,12 @@ function normalizeTitleTokens(value: string): string[] {
 }
 
 function isRecoverableTorznabSearchError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? '');
+  let message = '';
+  if (error instanceof Error) {
+    message = error.message;
+  } else if (typeof error === 'string') {
+    message = error;
+  }
   return /Torznab error:\s*20[123]\b/i.test(message);
 }
 
@@ -171,7 +169,7 @@ function matchesTorznabMediaCategory(
 ): boolean {
   if (!Array.isArray(categories) || categories.length === 0) return true;
   const standardIds = categories
-    .map((c) => Number(c))
+    .map(Number)
     .filter((n) => Number.isInteger(n) && n >= 1000 && n < 10000);
   if (standardIds.length === 0) return true;
 
@@ -189,7 +187,7 @@ async function searchTorznabWithFallback<
   limit: number;
   offset: number;
   season?: string | number;
-  parse: (xmlBody: unknown) => Promise<T[]>;
+  parse: (xmlBody: unknown) => T[];
 }): Promise<T[]> {
   const { settings, torznabType, tmdbId, candidateTitles, limit, offset, season, parse } = params;
   const cat = torznabType === 'movie' ? '2000' : '5000';
@@ -203,7 +201,7 @@ async function searchTorznabWithFallback<
       cat,
     });
     const tmdbResults = filterByCategory(
-      filterTmdbSearchResults(await parse(tmdbResponse), tmdbId, candidateTitles),
+      filterTmdbSearchResults(parse(tmdbResponse), tmdbId, candidateTitles),
     );
     if (tmdbResults.length > 0) {
       return tmdbResults;
@@ -224,7 +222,7 @@ async function searchTorznabWithFallback<
       offset,
       { type: 'search', cat },
     );
-    const parsed = filterByCategory(await parse(response));
+    const parsed = filterByCategory(parse(response));
     if (parsed.length > 0) {
       return parsed;
     }
@@ -355,7 +353,7 @@ export async function getLastSeries(
   }
 
   const response = await rssTorznab(settings, 'tvsearch', limit, offset, query);
-  return await parseSeriesIndexerResponse(response);
+  return parseSeriesIndexerResponse(response);
 }
 
 export async function getLastMovies(
@@ -370,7 +368,7 @@ export async function getLastMovies(
   }
 
   const response = await rssTorznab(settings, 'movie', limit, offset, query);
-  return await parseMovieIndexerResponse(response);
+  return parseMovieIndexerResponse(response);
 }
 
 export async function getMoviesIndexerResult(userId: number): Promise<IndexerMovieResult[]> {
