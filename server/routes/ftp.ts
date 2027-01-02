@@ -413,7 +413,8 @@ router.get('/ftp/transcode', async (req, res) => {
     res.status(400).json({ error: 'path requis' });
     return;
   }
-  const startTime = req.query.startTime ? Number(req.query.startTime) : 0;
+  const rawStartTime = typeof req.query.startTime === 'string' ? req.query.startTime.trim() : '';
+  const startTime = /^\d+(\.\d+)?$/.test(rawStartTime) ? Number.parseInt(rawStartTime, 10) : 0;
   const force = req.query.force === 'true';
   const filename = path.split('/').pop() || 'video';
   const baseName = filename.replace(/\.[^/.]+$/, '');

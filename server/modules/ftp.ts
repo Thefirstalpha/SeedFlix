@@ -788,9 +788,12 @@ function buildFfmpegArgs(startTime: number, forceTranscode: boolean): string[] {
     '50M',
   ];
 
-  const safeStartSeconds = Math.max(0, Math.trunc(Number(startTime) || 0));
-  if (safeStartSeconds > 0) {
-    ffmpegArgs.push('-ss', safeStartSeconds.toFixed(0));
+  const parsedStart = Number.parseInt(String(startTime), 10);
+  if (Number.isInteger(parsedStart) && parsedStart > 0) {
+    const startArg = String(parsedStart);
+    if (/^\d+$/.test(startArg)) {
+      ffmpegArgs.push('-ss', startArg);
+    }
   }
 
   ffmpegArgs.push('-i', 'pipe:0', '-map', '0:v:0?', '-map', '0:a:0?', '-sn');
@@ -842,6 +845,7 @@ export async function transcodeToStream(
   const ffmpegArgs = buildFfmpegArgs(startTime, forceTranscode);
 
   const ffmpeg = spawn(DEFAULT_FFMPEG_BIN, ffmpegArgs, {
+    shell: false,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
